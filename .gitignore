@@ -1,0 +1,4 @@
+/build/
+/.venv/
+/.sjasmplus/
+__pycache__/
