@@ -35,6 +35,12 @@ NAK equ $15
         jr nz,.check
         endm
 
+        jp reset
+        defs $0008-$,$ff
+        jp prompt
+        jp getc
+        jp putc
+
 reset:
         di
         port_write UART_LCR, $80
@@ -71,6 +77,7 @@ reset:
         ld (LOADED),a
         ld hl,banner
         call puts
+        call boot_disk
 prompt:
         ld sp,$0000
         ld hl,menu
@@ -84,6 +91,10 @@ prompt:
         jr z,load
         cp 'G'
         jr z,run
+        cp 'B'
+        jp z,retry_disk
+        cp 'M'
+        jp z,modem
         cp '?'
         jr z,prompt
         jr .command
@@ -254,9 +265,68 @@ puts:
         inc hl
         jr puts
 
+retry_disk:
+        call boot_disk
+        ld hl,disk_error
+        call puts
+        jp prompt
+
+modem:
+        port_write $8f, $55
+        in a,($8f)
+        cp $55
+        jr nz,.missing
+        port_write $8f, $aa
+        in a,($8f)
+        cp $aa
+        jr nz,.missing
+        port_write $8b, $80
+        port_write $88, 12
+        port_write $89, 0
+        port_write $8b, 3
+        port_write $89, 0
+        port_write $8a, 7
+        port_write $8c, 0
+        ld hl,modem_message
+        call puts
+.poll:
+        in a,($8d)
+        bit 0,a
+        jr z,.console
+        in a,($88)
+        call putc
+.console:
+        in a,(UART_LSR)
+        bit 0,a
+        jr z,.poll
+        in a,(UART_DATA)
+        cp $1d
+        jp z,prompt
+        ld b,a
+.wait_tx:
+        in a,($8d)
+        bit 5,a
+        jr z,.wait_tx
+        ld a,b
+        out ($88),a
+        jr .poll
+
+.missing:
+        ld hl,modem_absent
+        call puts
+        jp prompt
+
+        include "ata.asm"
+
+disk_error:
+        db "CF boot failed",13,10,0
+modem_message:
+        db "UART B 9600 8N1 / Ctrl-] exits",13,10,0
+modem_absent:
+        db "UART B not detected",13,10,0
 banner:
         db "Z80 ROM / RAM OK",13,10,0
 menu:
-        db "E echo | L load | G go | ? help",13,10,"> ",0
+        db "B disk | E echo | L load | G go | M modem | ? help",13,10,"> ",0
         assert $ <= $8000
         defs $8000-$,$ff

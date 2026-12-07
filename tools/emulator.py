@@ -4,18 +4,52 @@ import argparse
 from collections import deque
 from pathlib import Path
 import sys
-import termios
-import tty
 
 import z80
 
 from transfer import ACK, NAK, frame, upload
 
-PROMPT = b'E echo | L load | G go | ? help\r\n> '
+PROMPT = b'B disk | E echo | L load | G go | M modem | ? help\r\n> '
+
+
+class CompactFlash:
+    def __init__(self, image, stuck=False):
+        self.image = image
+        self.registers = bytearray(8)
+        self.status = 0x80 if stuck else 0x50
+        self.data = deque()
+        self.mode_8bit = False
+
+    def read(self, register):
+        if register == 7:
+            return self.status
+        if register == 0:
+            value = self.data.popleft() if self.data else 0xff
+            if not self.data:
+                self.status = 0x50
+            return value
+        return self.registers[register]
+
+    def write(self, register, value):
+        self.registers[register] = value
+        if register != 7:
+            return
+        if value == 0xef and self.registers[1] == 1:
+            self.mode_8bit = True
+            self.status = 0x50
+            return
+        lba = int.from_bytes(self.registers[3:6], 'little')
+        if value == 0x20 and self.mode_8bit and self.registers[2] == 1:
+            sector = self.image[lba * 512:(lba + 1) * 512]
+            if len(sector) == 512:
+                self.data.extend(sector)
+                self.status = 0x58
+                return
+        self.status = 0x51
 
 
 class Board:
-    def __init__(self, rom, broken_ram=False):
+    def __init__(self, rom, broken_ram=False, disk=None, modem=False):
         if len(rom) != 0x8000:
             raise ValueError('EEPROM image must contain 32768 bytes')
         self.cpu = z80.Z80Machine()
@@ -25,6 +59,10 @@ class Board:
         self.uart = bytearray(8)
         self.divisor = bytearray(2)
         self.broken_ram = broken_ram
+        self.disk = disk
+        self.modem = bytearray(8) if modem else None
+        self.modem_rx = deque()
+        self.modem_tx = bytearray()
         self.cpu.set_input_callback(self.read_port)
         self.cpu.set_output_callback(self.write_port)
         self.cpu.set_write_callback(self.write_memory)
@@ -40,6 +78,15 @@ class Board:
 
     def read_port(self, port):
         port &= 0xff
+        if 0x10 <= port <= 0x17 and self.disk is not None:
+            return self.disk.read(port - 0x10)
+        if 0x88 <= port <= 0x8f and self.modem is not None:
+            register = port - 0x88
+            if register == 0:
+                return self.modem_rx.popleft() if self.modem_rx else 0
+            if register == 5:
+                return 0x60 | bool(self.modem_rx)
+            return self.modem[register]
         if not 0x80 <= port <= 0x87:
             return 0xff
         register = port - 0x80
@@ -53,6 +100,16 @@ class Board:
 
     def write_port(self, port, value):
         port &= 0xff
+        if 0x10 <= port <= 0x17 and self.disk is not None:
+            self.disk.write(port - 0x10, value)
+            return
+        if 0x88 <= port <= 0x8f and self.modem is not None:
+            register = port - 0x88
+            if register == 0 and not self.modem[3] & 0x80:
+                self.modem_tx.append(value)
+            else:
+                self.modem[register] = value
+            return
         if not 0x80 <= port <= 0x87:
             return
         register = port - 0x80
@@ -122,8 +179,44 @@ def smoke_test(rom, payload):
     print('OK: reset, UART, echo, invalid length, CRC, timeout, load, RET, faulty RAM')
 
 
+def disk_and_modem_test(rom, image):
+    from disk_image import build_image
+
+    boot = Board(rom, disk=CompactFlash(image), modem=True)
+    boot.until(lambda: boot.tx.endswith(b'os> '))
+    assert b'Z80 MiniOS / CF' in boot.tx
+    boot.rx.extend(b'RM')
+    boot.until(lambda: b'UART B 9600 8N1' in boot.tx)
+    boot.rx.extend(b'AT\r')
+    boot.until(lambda: boot.modem_tx == b'AT\r')
+    boot.modem_rx.extend(b'OK\r\n')
+    boot.until(lambda: boot.tx.endswith(b'OK\r\n'))
+    boot.rx.extend(b'\x1d')
+    boot.until(lambda: boot.tx.endswith(PROMPT))
+
+    invalid = bytearray(image)
+    invalid[-1] ^= 1
+    max_kernel = b'\xc3\x08\x00' + bytes(8192 - 3)
+    maximum = Board(rom, disk=CompactFlash(build_image(max_kernel)))
+    maximum.until(lambda: maximum.tx.endswith(PROMPT))
+    assert maximum.cpu.memory[0x8000:0xa000] == max_kernel
+    assert b'Z80 MiniOS / CF' not in maximum.tx
+
+    for disk in (CompactFlash(b''), CompactFlash(invalid),
+                 CompactFlash(image, stuck=True)):
+        failed = Board(rom, disk=disk)
+        failed.until(lambda: failed.tx.endswith(PROMPT))
+        assert b'Z80 MiniOS / CF' not in failed.tx
+        failed.rx.extend(b'B')
+        failed.until(lambda: b'CF boot failed' in failed.tx)
+    print('OK: CF boot, 16 sectors, read failure, CRC, BSY timeout, UART B bridge')
+
+
 def interactive(board, program):
-    board.until(lambda: board.tx.endswith(PROMPT))
+    import termios
+    import tty
+
+    board.until(lambda: board.tx.endswith((PROMPT, b'os> ')))
     print('Ctrl-C exits. Ctrl-] leaves echo mode. Use --load to send a binary.', flush=True)
     if program is not None:
         startup = bytes(board.tx)
@@ -155,13 +248,17 @@ def interactive(board, program):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--test', action='store_true')
-    parser.add_argument('--load', type=Path)
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument('--load', type=Path)
+    inputs.add_argument('--disk', type=Path)
     args = parser.parse_args()
     rom = Path('build/boot.rom').read_bytes()
     if args.test:
         smoke_test(rom, Path('build/hello.bin').read_bytes())
+        disk_and_modem_test(rom, Path('build/cf.img').read_bytes())
     else:
-        interactive(Board(rom), args.load.read_bytes() if args.load else None)
+        disk = CompactFlash(args.disk.read_bytes()) if args.disk else None
+        interactive(Board(rom, disk=disk), args.load.read_bytes() if args.load else None)
 
 
 if __name__ == '__main__':

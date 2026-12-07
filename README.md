@@ -3,11 +3,12 @@
 Bootloader in EEPROM e micro sistema operativo per un computer Z80 a 5 V. Il codice eseguito dallo Z80 è in assembly. I programmi Python girano sul Mac o su un altro computer host.
 
 - [Progetto hardware e guida al collaudo](HARDWARE.md)
+- [Manuale illustrato di montaggio e collegamento (.docx)](docs/Manuale-Z80-RevA.docx)
 - [Repository della suite](https://github.com/ares-bortolussi-87/z80-microsuite)
 
-## ROM di avvio seriale
+## ROM di avvio e primo kernel
 
-La prima ROM esegue un test distruttivo dei 32 KiB di SRAM dopo il reset, avvia la console seriale e può caricare ed eseguire un binario dal terminale senza disco. Lo stato attuale è verificato in emulazione. Il collaudo elettrico, il driver CompactFlash e il micro OS restano fasi successive.
+La prima ROM esegue un test distruttivo dei 32 KiB di SRAM dopo il reset, avvia la console seriale e può caricare ed eseguire un binario dal terminale senza disco. Lo stato attuale è verificato in emulazione. La ROM legge una CompactFlash ATA PIO a 8 bit e avvia il primo kernel. La scrittura su disco, il filesystem, l’ABI applicativa e il collaudo fisico sono ancora da completare.
 
 ### Compilazione e prova sul Mac
 
@@ -20,10 +21,12 @@ make test PYTHON=.venv/bin/python
 .venv/bin/python tools/emulator.py --load build/hello.bin
 ```
 
-La prova interattiva carica la demo, stampa `HELLO FROM RAM` e torna al prompt. Per aprire la console senza caricare programmi usare `make run PYTHON=.venv/bin/python`. L'emulatore riproduce ROM, RAM e console necessarie per questa fase. La temporizzazione elettrica, la UART modem e il disco restano fuori dal modello attuale.
+La prova interattiva carica la demo, stampa `HELLO FROM RAM` e torna al prompt. Per aprire la console senza caricare programmi usare `make run PYTHON=.venv/bin/python`. L'emulatore riproduce ROM, RAM e console necessarie per questa fase. Il modello comprende la lettura ATA e il ponte UART B nei test. La temporizzazione elettrica si misura sulla scheda.
 
 | Comando | Effetto |
 |---|---|
+| `B` | Riprova l’avvio da CompactFlash. |
+| `M` | Collega la console alla UART B a 9600 8N1. Ctrl-] riporta al prompt. |
 | `?` | Ristampa i comandi e il prompt. |
 | `E` | Eco seriale byte per byte. Ctrl-] riporta al prompt. |
 | `L` | Riceve un programma all'indirizzo A000h. |
@@ -45,6 +48,26 @@ Il computer host invia `L` e aspetta ACK (06h). Invia poi due byte di lunghezza,
 
 La ROM accetta lunghezze da 1 a 18432 byte nell'intervallo A000h–E7FFh. NAK (15h) seguito dal prompt indica un rifiuto per dimensione, CRC, errore di ricezione o timeout tra byte. Un nuovo `L` invalida l'immagine precedente. Per riprovare, ricominciare con `L` dal prompt. Le applicazioni di prova si assemblano a partire da A000h, ricevono SP=EFFEh dopo la chiamata e devono preservare l'indirizzo di ritorno sullo stack. L’intervallo E800h–EFFFh è riservato allo stack applicativo.
 
+## Avvio da CompactFlash
+
+```sh
+.venv/bin/python tools/emulator.py --disk build/cf.img
+```
+
+All’accensione si tenta l’avvio dalla CF. Se la verifica fallisce, compare il prompt della ROM. Una CF lenta all’accensione si può riprovare con `B`. Il kernel avviato mostra `Z80 MiniOS / CF` e `os>`. `V` mostra la versione, `R` torna alla ROM. `M` si usa dal prompt della ROM.
+
+| Posizione | Formato |
+|---|---|
+| LBA 0, byte 0–3 | Firma ASCII `Z8K1`, che identifica il formato della prima immagine. |
+| LBA 0, byte 4 | Numero di settori del kernel, da 1 a 16. |
+| LBA 0, byte 5–6 | CRC-16/CCITT-FALSE little-endian sui settori completi del kernel. |
+| LBA 0, byte 7–511 | Riservato, a zero nel generatore. |
+| LBA 1 in avanti | Kernel assembly con entry a 8000h, riempito a zero fino al prossimo settore. |
+
+`make` genera `build/cf.img`, un’immagine di avvio grezza. Scriverla solo su una CF di prova tramite un lettore e uno strumento di scrittura immagini con verifica. La scrittura parte dal settore zero e sovrascrive i metadati della carta. Il manuale illustra i passaggi.
+
+Le tre chiamate ROM usate per la shell iniziale sono `0008h` per tornare alla ROM, `000Bh` per ricevere un byte in A (carry a uno se errore) e `000Eh` per trasmettere il byte in A. Il contratto applicativo del micro OS sarà versionato separatamente.
+
 ## Fasi successive
 
-Driver ATA PIO a 8 bit e avvio del kernel dalla CompactFlash. Il micro OS definirà l'interfaccia versionata per console, file e ritorno alla shell prima dell'integrazione delle tre applicazioni.
+Scrittura con verifica di persistenza, formato del volume e interfaccia applicativa. La micro suite potrà usare i servizi del kernel per aprire e salvare documenti, appuntamenti e messaggi.
