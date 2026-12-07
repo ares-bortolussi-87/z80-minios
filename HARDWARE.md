@@ -1,0 +1,165 @@
+# Computer Z80 minimale · revisione A
+
+Manuale di cablaggio, mappa hardware e piano di collaudo. Progetto verificato su schemi e datasheet. Il prototipo, la compatibilità della singola CompactFlash e le temporizzazioni al banco devono ancora essere collaudati.
+
+## 1. Configurazione di riferimento
+
+Z84C00 CMOS DIP-40, bus a 5 V, clock fisso a 1,8432 MHz, EEPROM da 32 KiB, SRAM da 32 KiB, una UART per il terminale e una per il modem. Per l'archiviazione si usa un modulo SC145 con adattatore IDE–CompactFlash passivo. La seconda UART e il disco si possono montare dopo il primo avvio. Il Mac fornisce schermo e tastiera tramite terminale USB–seriale. Un'applicazione grafica sul Mac potrà usare un protocollo dedicato sulla stessa porta.
+
+```text
+                     ┌─ EEPROM 32 KiB ─ firmware di avvio
+             bus ────┼─ SRAM 32 KiB ─ stack, kernel, applicazioni
+Z84C00 ──────────────┼─ UART A ─ USB–seriale ─ terminale Mac
+                     ├─ UART B ─ interfaccia seriale ─ modem opzionale
+                     └─ SC145 ─ adattatore IDE ─ CompactFlash
+```
+
+| Spazio | Intervallo | Funzione |
+|---|---|---|
+| Memoria | 0000h–7FFFh | EEPROM in sola lettura. Il reset parte da 0000h. |
+| Memoria | 8000h–FFFFh | SRAM statica. |
+| I/O | 10h–17h | CompactFlash, registri ATA primari. |
+| I/O | 80h–87h | UART A, console. |
+| I/O | 88h–8Fh | UART B, modem. |
+
+La decodifica I/O usa i soli otto bit bassi dell'indirizzo. I registri interni della CPU conservano valori di lavoro. I file e il sistema aggiornabile risiedono sul disco. La EEPROM conserva il firmware anche senza disco, mentre la SRAM perde il contenuto quando si spegne la scheda.
+
+## 2. Componenti e strumenti
+
+| Rif. | Qtà | Componente |
+|---|---:|---|
+| U1 | 1 | Z84C00 CMOS DIP-40 a 5 V, grado da almeno 4 MHz. Verificare codice e autenticità prima dell'acquisto. |
+| U2 | 1 | AT28C256 PDIP-28 a 5 V, accesso nominale massimo 150 ns. |
+| U3 | 1 | AS6C62256-55PIN PDIP-28, SRAM 55 ns alimentata a 5 V. |
+| U4 | 1 | SN74HCT139N PDIP-16, decodifica memoria. |
+| U5 | 1 | SN74HCT138N PDIP-16, decodifica UART. |
+| U6 | 1 | SN74HCT14N PDIP-14, reset con ingressi Schmitt. |
+| U7, U8 | 1–2 | SC16C550BIN40 PDIP-40. U8 è opzionale al primo avvio. |
+| U9 | 1 | SN74HCT32N PDIP-14, strobi I/O. |
+| X1 | 1 | Oscillatore attivo CMOS 5 V, 1,8432 MHz, duty cycle 45–55%, uscita 0–5 V, pilotaggio adatto a tre ingressi. Pin secondo il modello acquistato. |
+| R, C | vari | 100 nF ceramico per ogni integrato e oscillatore, 47 µF per ingresso alimentazione, 100 kΩ e 1 µF per reset, 1 kΩ per pulsante, 10 kΩ per pull-up, un 1N4148. |
+| J1, J2 | 1–2 | Connettori seriali logici a tre pin. |
+| J3 | 1 | Presa femmina a 40 vie per SC145, oppure cavetto corto con orientamento marcato. |
+| Disco | 1 | SC145 revisione 1.1, adattatore IDE–CF passivo con collegamento 40 pin, carta CF True IDE che supporti il trasferimento PIO a 8 bit. |
+| Banco | 1 | Alimentatore regolato a 5 V con limite di corrente, multimetro, oscilloscopio o analizzatore logico a ingressi compatibili con 5 V, programmatore per AT28C256, USB–UART a logica 5 V. |
+
+Usare zoccoli e millefori saldata con fili corti e una massa comune solida. Per un primo montaggio su breadboard tenere stretto il bus e lasciare scollegato il disco finché la console funziona. Identificare pin 1, tacca e numerazione dall'alto prima di cablare. Alimentare unicamente con il 5 V regolato. Mettere i 100 nF tra alimentazione e massa accanto ai pin di ogni chip e il 47 µF all'ingresso, rispettando la polarità. Il polo positivo dell'alimentazione dell'adattatore USB resta scollegato.
+
+## 3. Bus CPU e memorie
+
+Ogni riga elenca i pin nello stesso ordine dei segnali. Unire solo pin omonimi della stessa riga. Il prefisso `/` indica livello attivo basso.
+
+| Segnali in ordine | U1 Z80 | U2 EEPROM | U3 SRAM |
+|---|---|---|---|
+| A0–A7 | 30, 31, 32, 33, 34, 35, 36, 37 | 10, 9, 8, 7, 6, 5, 4, 3 | 10, 9, 8, 7, 6, 5, 4, 3 |
+| A8–A14 | 38, 39, 40, 1, 2, 3, 4 | 25, 24, 21, 23, 2, 26, 1 | 25, 24, 21, 23, 2, 26, 1 |
+| D0–D7 | 14, 15, 12, 8, 7, 9, 10, 13 | 11, 12, 13, 15, 16, 17, 18, 19 | 11, 12, 13, 15, 16, 17, 18, 19 |
+| /RD → /OE | 21 | 22 | 22 |
+| /WR → /WE | 22 | 27 a +5 V | 27 |
+| /CE | — | 20 da U4.4 | 20 da U4.5 |
+| +5 V, GND | 11, 29 | 28, 14 | 28, 14 |
+
+**U4, SN74HCT139.** Pin 16 a +5 V, 8 a GND. Collegare pin 1 a U1.19 (/MREQ), pin 2 a U1.5 (A15), pin 3 a GND. Le uscite 4 e 5 vanno rispettivamente a U2.20 e U3.20. Lasciare aperti 6 e 7. Disabilitare la seconda metà con pin 15 a +5 V, 14 e 13 a GND e 9–12 aperti. In questo modo con /MREQ attivo è attivo un solo /CE. Nei cicli di refresh /RD e /WR sono inattivi.
+
+**Segnali rimanenti U1.** Collegare il clock al 6 e /RESET al 26. Mettere un pull-up individuale da 10 kΩ su /INT (16), /NMI (17), /WAIT (24), /BUSREQ (25), /MREQ (19), /IORQ (20), /RD (21) e /WR (22). I primi quattro tengono inattivi gli ingressi. Gli altri mantengono inattivi i controlli quando la CPU rilascia il bus al reset. /HALT (18), /BUSACK (23), /M1 (27) e /RFSH (28) possono restare aperti o andare a punti di misura.
+
+## 4. Clock e reset
+
+Distribuire l'uscita del modulo X1 a U1.6 e a U7.16/U8.16. Se il modulo ha un ingresso OE, seguire il suo datasheet e fissarlo nello stato abilitato. Collegare lo schermo dell'oscilloscopio alla massa della scheda e misurare il clock direttamente su U1.6.
+
+U6 ha pin 14 a +5 V e pin 7 GND. Il nodo RC va al pin 1, con 100 kΩ verso +5 V e 1 µF verso GND. Il pulsante normalmente aperto scarica il nodo verso GND attraverso 1 kΩ. Montare un 1N4148 con anodo al nodo RC e catodo al +5 V per favorire la scarica a spegnimento. U6.2 è RESET attivo alto e va a U6.3, U5.5 e ai pin 35 delle UART. U6.4 è /RESET e va a U1.26 e J3.20. Collegare a GND gli ingressi U6.5, 9, 11 e 13 e lasciare aperte le rispettive uscite 6, 8, 10 e 12.
+
+Il reset deve rimanere attivo per almeno tre cicli della CPU con clock e alimentazione stabili. Verificare accensione, pulsante e spegnimento/riaccensione ravvicinati. Se l'alimentatore sale lentamente o il reset non si ripete in modo affidabile, sostituire la rete RC con un supervisore 5 V dimensionato per l'alimentazione impiegata e ripetere le misure.
+
+## 5. UART e connettori
+
+U5 ha pin 16 a +5 V e 8 a GND. Collegare pin 1, 2, 3 ad A3, A4, A5 rispettivamente, pin 4 ad A6, pin 5 a RESET alto e pin 6 ad A7. U5.15 seleziona U7, U5.14 seleziona U8. Le restanti uscite sono aperte. La selezione dipende dall'indirizzo e si stabilizza prima degli strobi I/O.
+
+U9 ha pin 14 a +5 V e 7 a GND. Pin 1 a /IORQ e 2 a /RD, uscita 3 = /IO_RD. Pin 4 a /IORQ e 5 a /WR, uscita 6 = /IO_WR. Mettere a GND gli ingressi 9, 10, 12 e 13, lasciando aperte le uscite 8 e 11. Le UART hanno un accesso soltanto quando coincidono selezione e strobe. Durante un ciclo di memoria /IORQ tiene entrambi gli strobi alti.
+
+| Pin SC16C550BIN40 | Rete o destinazione |
+|---|---|
+| 1–8 | D0–D7 in ordine. |
+| 9, 15 | Unire RCLK (9) al proprio /BAUDOUT (15). |
+| 10, 11 | RX, TX al proprio connettore. Pull-up 10 kΩ su RX. |
+| 12, 13 | CS0, CS1 a +5 V. |
+| 14 | /CS2, da U5.15 per U7 e U5.14 per U8. |
+| 16, 17 | XTAL1 al clock comune. XTAL2 aperto. |
+| 18, 19 | /IOW attivo basso (18) da U9.6. IOW attivo alto (19) a GND. |
+| 20 | GND. |
+| 21, 22 | /IOR attivo basso (21) da U9.3. IOR attivo alto (22) a GND. |
+| 25 | /AS a GND, selezione trasparente. |
+| 26, 27, 28 | A2, A1, A0 rispettivamente. |
+| 35 | RESET alto da U6.2. |
+| 36–39 | Ingressi /CTS, /DSR, /DCD e /RI, ciascuno con pull-up 10 kΩ. |
+| 40 | +5 V. |
+| 23, 24, 29–34 | Uscite aperte, INT compresa. |
+
+J1 e J2, visti dalla scheda e marcati sul supporto, hanno **1 GND, 2 TX, 3 RX**. Collegare GND a GND, TX a RX e RX a TX. J1 usa un adattatore USB–UART con I/O realmente compatibile a 5 V. J2 può usare un modulo a logica 3,3 V via traslatore nei due sensi, oppure un modulo transceiver TTL 5 V ↔ RS-232 per un modem RS-232. In quest'ultimo caso, con scheda come DTE e modem DCE, il DB9 DTE porta TXD al pin 3, RXD al 2, GND al 5. Verificare le assegnazioni del modulo e del modem e configurare comunicazione senza controllo di flusso per il cavo a tre fili. Tenere separati i connettori logici e RS-232. Alimentare il modem secondo le sue specifiche.
+
+### Registri usati dal firmware
+
+Per ciascuna UART, a partire dalla propria porta base, offset 0 = RX/TX e offset 1 = IER con DLAB a zero. Con DLAB a uno, offset 0 e 1 sono DLL e DLM. Offset 2 = FCR in scrittura, offset 3 = LCR, offset 4 = MCR, offset 5 = LSR, offset 7 = scratch. Scrivere LCR=80h, DLL=0Ch, DLM=00h, LCR=03h, IER=00h, FCR=07h, MCR=00h. Si ottiene **9600 baud, 8N1**, FIFO abilitate e interrupt disabilitati. In polling il bit 0 di LSR segnala ricezione e il bit 5 disponibilità a trasmettere. I bit di errore vanno controllati durante i trasferimenti. Per il caricamento usare blocchi con conferma e ritrasmissione per evitare overrun.
+
+## 6. Disco CompactFlash
+
+Usare il modulo **SC145 v1.1** e il suo schema ufficiale per il montaggio. Sulla scheda principale J3 è una presa cablata per il connettore P1 del modulo. Collegare i pin sotto elencati con fili corti, usando l'orientamento di P1 del produttore.
+
+| J3 | Rete | J3 | Rete |
+|---|---|---|---|
+| 9–16 | A7–A0, in ordine decrescente | 27–34 | D0–D7, in ordine crescente |
+| 17 | GND | 18 | +5 V |
+| 20 | /RESET | 24 | /WR |
+| 25 | /RD | 26 | /IORQ |
+
+Gli altri pin di J3 restano aperti per questo modulo. Su P2 collegare l'adattatore IDE–CF con pin 1 allineato e chiave al pin 20. Configurarlo come dispositivo master senza slave. Se riceve alimentazione dal pin 20, verificare il tipo di connettore, il ponticello JP1 del modulo e la compatibilità a 5 V. Se usa alimentazione esterna, usare la stessa massa e una sola via di alimentazione per l'adattatore. Inserire e rimuovere modulo e carta a scheda spenta.
+
+| Porta | Lettura | Scrittura |
+|---|---|---|
+| 10h | Dati | Dati |
+| 11h | Error | Features |
+| 12h | Sector Count | Sector Count |
+| 13h–15h | LBA basso, medio, alto | LBA basso, medio, alto |
+| 16h | Device/Head | Device/Head |
+| 17h | Status | Command |
+
+Il driver usa ATA PIO con LBA28, un settore da 512 byte per operazione e polling con timeout. Dopo il reset seleziona il master e abilita la modalità a 8 bit con SET FEATURES EFh, sottofunzione 01h. Attende la fine del comando e verifica ERR prima del primo trasferimento. Usa READ SECTORS 20h e WRITE SECTORS 30h e controlla BSY, DRQ, ERR e DF nelle rispettive fasi, compreso lo stato finale del comando. Per la scrittura considera concluso il salvataggio soltanto dopo le verifiche di stato e il flush quando richiesto e supportato dalla carta. Nessuna dipendenza dal registro Alternate Status. La singola CF va qualificata con dati noti, prova di scrittura su supporto di test e rilettura dopo spegnimento. Una CF che rifiuta il comando a 8 bit rimane fuori dalla configurazione.
+
+## 7. Dal banco a una macchina funzionante
+
+1. **Ispezione a freddo.** A chip e alimentazione rimossi, verificare continuità pin per pin, orientamento degli zoccoli, assenza di corto tra +5 V e GND e isolamento tra reti adiacenti.
+2. **Alimentazione e clock.** Dare alimentazione con limite di corrente adeguato alla sola scheda. Misurare la tensione su tutti gli zoccoli. Inserire a scheda spenta oscillatore e logica necessaria. Verificare 1,8432 MHz e le due polarità del reset.
+3. **Primo fetch.** Programmare e rileggere una EEPROM con la futura ROM diagnostica. Installare CPU, EEPROM e SRAM. Dopo il reset acquisire A0–A15, /MREQ e /RD. La prima lettura di istruzione avviene a 0000h con /CE EEPROM basso. Verificare che i /CE delle due memorie non risultino attivi insieme durante un accesso.
+4. **RAM.** La ROM esegue il test distruttivo senza usare stack o routine CALL sull'area in prova. Provare walking bit, alias degli indirizzi e pattern 55h/AAh. Dopo il test inizializzare lo stack. Un errore deve riportare l'indirizzo e il valore atteso/letto appena disponibile la console.
+5. **Console.** Installare U7, inizializzare la UART e verificare lo scratch con due pattern. Collegare il terminale a 9600 8N1 disabilitando l'eco locale. Verificare messaggio di avvio, eco reale, righe e caratteri ripetuti. Misurare /CS e /IOR o /IOW al pin UART e confrontare setup, durata e hold con il datasheet.
+6. **Caricamento senza disco.** Inviare un programma di test con lunghezza, CRC e conferme di blocco. Verificare che il firmware rifiuti blocchi corrotti, indirizzi ROM e scritture che invadono stack o buffer. Il programma valido deve partire e poter tornare al prompt.
+7. **Disco e UART B.** Sullo SC145 verificare i livelli e i tempi anche su P2 /DIOR e /DIOW. Leggere un settore noto, poi eseguire scrittura e rilettura su una carta di prova dopo un ciclo di alimentazione. Provare avvio con carta scollegata, immagine corrotta e timeout. Collaudare U8 separatamente con loopback o con modem e verificare che la console resti operativa.
+8. **Registrare l'esito.** Annotare modelli effettivi, tensione, clock, misure dei tempi e riferimento della CF. Compatibilità software e integrità del disco diventano criteri di accettazione dopo il primo avvio.
+
+## 8. Emulatore e software previsto
+
+L'emulatore implementa la CPU Z80, la ROM in sola lettura, la SRAM volatile, le porte I/O sul byte basso, le due UART indipendenti e il sottoinsieme ATA usato dal driver. Il terminale host rappresenta UART A. Un secondo canale byte-stream può rappresentare il modem. Il disco è un file binario a settori da 512 byte. Per gli ingressi non mappati l'emulatore può restituire FFh come convenzione, mentre sul circuito possono risultare flottanti. Simulare esplicitamente disco assente, errore e timeout. Il binario di boot deve essere identico su emulatore e scheda.
+
+| RAM | Piano iniziale |
+|---|---|
+| 8000h–9FFFh | Kernel, massimo 8 KiB inclusi i dati statici. |
+| A000h–EFFFh | Applicazione, dati e stack applicativo, massimo complessivo 20 KiB. |
+| F000h–F7FFh | Buffer di settore e area di lavoro firmware/kernel. |
+| F800h–FFFFh | Stack firmware/kernel. Inizio SP=0000h, prima PUSH scrive agli ultimi indirizzi della RAM. |
+
+**ROM di avvio.** Contiene reset, diagnostica e un prompt di recupero. Carica in RAM il kernel dalla CF, dopo aver verificato firma di formato, versione, lunghezza, punto d'ingresso e CRC. Gli errori portano al prompt seriale. Il caricatore seriale permette di sperimentare e recuperare la macchina prima che il disco funzioni.
+
+**Micro OS.** Singola applicazione in primo piano e shell. Offre console, directory, lettura, scrittura e ritorno alla shell. Una tabella di salti a indirizzo fisso nel kernel, versionata, evita che le app dipendano dalle posizioni delle routine interne. Prima di implementarla fissare convenzioni dei registri, codici d'errore, limiti dei file, layout del volume e comportamento in caso di interruzione durante un salvataggio. Il disco può iniziare con area riservata al kernel e directory a dimensione fissa. Il kernel resta aggiornabile senza cambiare EEPROM.
+
+**Micro suite.** Tre binari assembly separati, progettati per la stessa ABI. Calendario mensile con data inserita da console e appuntamenti su disco, editor a righe per documenti e posta locale con bozze, entrata e uscita. Il modem è facoltativo per l'uso locale. Per la posta Internet un gateway su Mac o sul modulo può gestire rete, TLS e autenticazione. La UI grafica lato Mac è una fase successiva.
+
+Possiamo scrivere e provare la ROM iniziale, il modello in emulazione e lo scheletro del kernel con questo contratto hardware. Il caricamento da CompactFlash su scheda richiede le prove sul modulo e sulla carta. Per sviluppare le tre app in parallelo ai driver serve prima fissare la versione iniziale dell'ABI e del formato disco.
+
+## Riferimenti
+
+- [Zilog Z8400/Z84C00, piedinatura e timing](https://www.radiomag.com.de/datasheets/ps0178-19386.pdf)
+- [Microchip AT28C256, tabella dei pin PDIP](https://ww1.microchip.com/downloads/aemDocuments/documents/MPD/ProductDocuments/DataSheets/AT28C256-Industrial-Grade-256-Kbit-Paged-Parallel-EEPROM-Data-Sheet-DS20006386.pdf)
+- [Alliance AS6C62256, pinout](https://www.alldatasheet.com/html-pdf/200995/ALSC/AS6C62256/202/2/AS6C62256.html)
+- [TI SN74HCT139](https://www.ti.com/product/SN74HCT139) · [TI SN74HCT138](https://www.ti.com/product/SN74HCT138) · [TI SN74HCT14](https://www.ti.com/product/SN74HCT14) · [TI SN74HCT32](https://www.ti.com/product/SN74HCT32)
+- [NXP SC16C550B, DIP-40 e interfaccia host](https://www.nxp.com/docs/en/data-sheet/SC16C550B.pdf)
+- [Small Computer Central SC145, schema, distinta e file PCB](https://smallcomputercentral.com/rcbus/sc100-series/sc145-compact-flash-rc2014/) · [Bus RC2014](https://smallcomputercentral.com/rc2014-bus/specification-rc2014-bus/) · [Scelta e alimentazione dell'adattatore](https://smallcomputercentral.com/articles/compact-flash-adapter/)
