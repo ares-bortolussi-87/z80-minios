@@ -1,6 +1,6 @@
 # Z80 MiniOS · schema KiCad revisione A
 
-Aprire `Z80-RevA.kicad_pro` e poi lo schema nel gestore KiCad 10. La libreria dei simboli e la tabella locale devono restare nella stessa cartella del progetto. I sedici indirizzi e gli otto dati sono disegnati come 24 fili individuali. Il punto pieno indica una giunzione del medesimo filo. Le selezioni EEPROM e SRAM e le linee TX/RX verso J1 e J2 sono tracciate per intero. Le etichette ripetute delle altre reti si possono evidenziare nell’editor. Il PDF vettoriale mostra lo stesso schema ed è riprodotto nell’ultima pagina del manuale Word.
+Aprire `Z80-RevA.kicad_pro` e poi lo schema nel gestore KiCad 10. La libreria dei simboli e la tabella locale devono restare nella stessa cartella del progetto. I sedici indirizzi e gli otto dati sono disegnati come 24 fili individuali. Il punto pieno indica una giunzione del medesimo filo. Le selezioni EEPROM e SRAM e le linee TX/RX verso J1 e J2 sono tracciate per intero. Sono tracciati anche i fili di decoder, UART, clock e reset. I condensatori da 100 nF sono disegnati accanto al loro integrato e i pull-up sono collegati ai rispettivi segnali. Sul pin 2 di U9 il ramo /RD usa la relativa etichetta. Le etichette di alimentazione identificano +5 V e massa comuni. Il PDF vettoriale mostra lo stesso schema ed è riprodotto nell’ultima pagina del manuale Word.
 
 ```sh
 kicad-cli sch erc --exit-code-violations Z80-RevA.kicad_sch
