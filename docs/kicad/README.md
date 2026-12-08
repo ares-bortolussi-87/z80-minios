@@ -1,6 +1,6 @@
 # Z80 MiniOS · schema KiCad revisione A
 
-Aprire `Z80-RevA.kicad_pro` e poi lo schema nel gestore KiCad 10. La libreria dei simboli e la tabella locale devono restare nella stessa cartella del progetto. In alto ci sono due dorsali separate. A[0..15] porta gli indirizzi e D[0..7] porta i dati. Le diramazioni mostrano quali pin appartengono a ciascuna dorsale. Un incrocio tra dorsali senza punto di giunzione non è un collegamento. Le selezioni EEPROM e SRAM e le linee TX/RX verso J1 e J2 sono tracciate per intero. Le etichette ripetute delle altre reti si possono evidenziare nell’editor. Il PDF vettoriale mostra lo stesso schema ed è riprodotto nell’ultima pagina del manuale Word.
+Aprire `Z80-RevA.kicad_pro` e poi lo schema nel gestore KiCad 10. La libreria dei simboli e la tabella locale devono restare nella stessa cartella del progetto. I sedici indirizzi e gli otto dati sono disegnati come 24 fili individuali. Il punto pieno indica una giunzione del medesimo filo. Le selezioni EEPROM e SRAM e le linee TX/RX verso J1 e J2 sono tracciate per intero. Le etichette ripetute delle altre reti si possono evidenziare nell’editor. Il PDF vettoriale mostra lo stesso schema ed è riprodotto nell’ultima pagina del manuale Word.
 
 ```sh
 kicad-cli sch erc --exit-code-violations Z80-RevA.kicad_sch
