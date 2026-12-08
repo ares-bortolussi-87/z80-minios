@@ -29,7 +29,7 @@ La prova interattiva carica la demo, stampa `HELLO FROM RAM` e torna al prompt. 
 | Comando | Effetto |
 |---|---|
 | `B` | Riprova l’avvio da CompactFlash. |
-| `M` | Collega la console alla UART B a 9600 8N1. Ctrl-] riporta al prompt. |
+| `M` | Collega la console alla UART B a 9600 8N1. Ctrl-] riporta al prompt. Se UART B non accetta un byte entro il limite di polling, la ROM segnala il timeout e riapre il prompt. |
 | `?` | Ristampa i comandi e il prompt. |
 | `E` | Eco seriale byte per byte. Ctrl-] riporta al prompt. |
 | `L` | Riceve un programma all'indirizzo A000h. |
@@ -57,7 +57,7 @@ La ROM accetta lunghezze da 1 a 18432 byte nell'intervallo A000h–E7FFh. NAK (1
 .venv/bin/python tools/emulator.py --disk build/cf.img
 ```
 
-All’accensione si tenta l’avvio dalla CF. Se la verifica fallisce, compare il prompt della ROM. La ROM attende che la CF segnali BSY=0 e DRDY=1 entro il limite di polling. Se il tentativo termina prima che la carta sia pronta, dal prompt ROM si può riprovare con `B`. Il kernel avviato mostra `Z80 MiniOS / CF` e `os>`. `V` mostra la versione, `R` torna alla ROM. `M` si usa dal prompt della ROM.
+All’accensione si tenta l’avvio dalla CF. Se la verifica fallisce, compare il prompt della ROM. La ROM attende che la CF segnali BSY=0 e DRDY=1 entro il limite di polling. Se il tentativo termina prima che la carta sia pronta, dal prompt ROM si può riprovare con `B`. Un avvio riuscito da CF invalida il binario caricato precedentemente via seriale. Il kernel avviato mostra `Z80 MiniOS / CF` e `os>`. `V` mostra la versione, `R` torna alla ROM. `M` si usa dal prompt della ROM.
 
 | Posizione | Formato |
 |---|---|

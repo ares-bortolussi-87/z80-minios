@@ -71,6 +71,25 @@ class SlowCompactFlash(CompactFlash):
                 self.pending_status.extend([0x50] * 6)
 
 
+class FaultyCompactFlash(CompactFlash):
+    def __init__(self, image, reject_mode=False):
+        super().__init__(image)
+        self.reject_mode = reject_mode
+
+    def write(self, register, value):
+        if register == 7 and value == 0xef and self.reject_mode:
+            self.status = 0x51
+            return
+        super().write(register, value)
+
+    def read(self, register):
+        value = super().read(register)
+        if register == 0 and not self.data and self.registers[3] != 0:
+            # Data was delivered, but the device reports that the command failed.
+            self.status = 0x51
+        return value
+
+
 class Board:
     def __init__(self, rom, broken_ram=False, disk=None, modem=False):
         if len(rom) != 0x8000:
@@ -86,6 +105,7 @@ class Board:
         self.modem = bytearray(8) if modem else None
         self.modem_rx = deque()
         self.modem_tx = bytearray()
+        self.modem_tx_blocked = False
         self.cpu.set_input_callback(self.read_port)
         self.cpu.set_output_callback(self.write_port)
         self.cpu.set_write_callback(self.write_memory)
@@ -108,7 +128,8 @@ class Board:
             if register == 0:
                 return self.modem_rx.popleft() if self.modem_rx else 0
             if register == 5:
-                return 0x60 | bool(self.modem_rx)
+                tx_ready = 0 if self.modem_tx_blocked else 0x60
+                return tx_ready | bool(self.modem_rx)
             return self.modem[register]
         if not 0x80 <= port <= 0x87:
             return 0xff
@@ -199,7 +220,18 @@ def smoke_test(rom, payload):
     faulty_board = Board(rom, broken_ram=True)
     faulty_board.until(lambda: faulty_board.cpu.halted)
     assert faulty_board.tx == b'!'
-    print('OK: reset, UART, echo, invalid length, CRC, timeout, load, RET, faulty RAM')
+    # Exercise the entire serial window without transferring control to it.
+    limit = 0x4800
+    boundary = Board(rom)
+    boundary.until(lambda: boundary.tx.endswith(PROMPT))
+    stop = boundary.cpu.memory[0xe800]
+    largest = bytes((0x01, 0x7f, 0x80, 0xfe)) * (limit // 4)
+    upload(largest, boundary.exchange)
+    assert boundary.cpu.memory[0xa000:0xe800] == largest
+    assert boundary.cpu.memory[0xe800] == stop
+    assert boundary.cpu.memory[0:0x8000] == rom
+
+    print('OK: reset, UART, echo, invalid length, CRC, timeout, 18 KiB load, RET, faulty RAM')
 
 
 def disk_and_modem_test(rom, image):
@@ -222,6 +254,25 @@ def disk_and_modem_test(rom, image):
     slow_boot.until(lambda: slow_boot.tx.endswith(b'os> '))
     assert slow_disk.commands == [0xef, 0x20, 0x20]
 
+    blocked_modem = Board(rom, modem=True)
+    blocked_modem.modem_tx_blocked = True
+    blocked_modem.until(lambda: blocked_modem.tx.endswith(PROMPT))
+    blocked_modem.rx.extend(b'MA')
+    blocked_modem.until(lambda: blocked_modem.tx.endswith(PROMPT) and b'transmit timeout' in blocked_modem.tx)
+    assert not blocked_modem.modem_tx
+
+    # A successful disk boot transfers ownership of application RAM to MiniOS.
+    reuse = Board(rom)
+    reuse.until(lambda: reuse.tx.endswith(PROMPT))
+    upload(b'\x3eZ\xd3\x80\xc9', reuse.exchange)
+    reuse.disk = CompactFlash(image)
+    reuse.rx.extend(b'BR')
+    reuse.until(lambda: b'os> ' in reuse.tx and reuse.tx.endswith(PROMPT))
+    pos = len(reuse.tx)
+    reuse.rx.extend(b'G')
+    reuse.until(lambda: len(reuse.tx) > pos and reuse.tx.endswith(PROMPT))
+    assert reuse.tx[pos:] == PROMPT
+
     invalid = bytearray(image)
     invalid[-1] ^= 1
     max_kernel = b'\xc3\x08\x00' + bytes(8192 - 3)
@@ -231,13 +282,14 @@ def disk_and_modem_test(rom, image):
     assert b'Z80 MiniOS / CF' not in maximum.tx
 
     for disk in (CompactFlash(b''), CompactFlash(invalid),
-                 CompactFlash(image, stuck=True)):
+                 CompactFlash(image, stuck=True), FaultyCompactFlash(image, reject_mode=True),
+                 FaultyCompactFlash(image)):
         failed = Board(rom, disk=disk)
         failed.until(lambda: failed.tx.endswith(PROMPT))
         assert b'Z80 MiniOS / CF' not in failed.tx
         failed.rx.extend(b'B')
         failed.until(lambda: b'CF boot failed' in failed.tx)
-    print('OK: CF boot, slow startup, delayed DRQ, 16 sectors, read failure, CRC, BSY timeout, UART B bridge')
+    print('OK: CF boot, slow startup, delayed DRQ, 16 sectors, read and 8-bit mode failure, CRC, BSY timeout, UART B bridge and timeout, warm boot RAM')
 
 
 def interactive(board, program):

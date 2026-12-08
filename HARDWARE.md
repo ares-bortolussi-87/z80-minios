@@ -205,6 +205,18 @@ La ROM ora attende BSY=0 e DRDY=1 prima di configurare la CompactFlash. Una risp
 
 **UART e CompactFlash.** L’emulatore prova l’ordine dei comandi e il polling. Le larghezze e i tempi di setup e hold sono elettrici e dipendono anche dalla carta. Su U7/U8 misurare selezione, strobe e dati secondo le figure NXP con /AS a massa. Sul connettore P2 misurare /DIOR e /DIOW durante l’avvio e confrontare con il datasheet della carta scelta.
 
+## 12. Prove a carico completo e recupero dagli errori
+
+Le prove in emulazione coprono un caricamento seriale da 18 KiB e controllano il primo byte di stack fuori dal buffer. Coprono inoltre CF che rifiuta la modalità a 8 bit, errore ATA dopo il trasferimento, uscita al prompt ROM quando la UART B è bloccata e invalidazione del vecchio programma seriale dopo un avvio MiniOS riuscito.
+
+**Accensione e reset.** Il prodotto 100 kΩ × 1 µF vale 100 ms ed è la costante di tempo del nodo RC. La durata di /RESET dipende dalla soglia Schmitt e dalla salita del 5 V. L’oscillatore può impiegare fino a 10 ms a partire nelle condizioni di prova CTS. Acquisire TP1, TP3 e TP4 a freddo e dopo un breve spegnimento. Ripetere con il pulsante. Contare almeno tre periodi di clock stabile con /RESET basso e verificare che al rilascio parta il fetch a 0000h.
+
+**Clock caricato.** A 1,8432 MHz un periodo vale circa 542,5 ns. Con duty cycle 45–55%, ciascun semiperiodo è nominalmente almeno 244 ns. Il datasheet CTS specifica un carico CMOS fino a 50 pF nell’intervallo di frequenza usato. Usare una sonda ×10 con massa corta. Con entrambe le UART montate, controllare frequenza, livelli, fronti e sovraelongazioni sul pin U1.6 e sui pin XTAL1 delle UART. Misurare il clock al ricevitore della linea, oltre che su X1.
+
+**Selezione UART durante reset.** RESET alto disabilita U5. U9 combina /IORQ con /RD o /WR e le resistenze tengono questi controlli inattivi mentre la CPU è in reset. Durante RESET verificare /CS2 alto e /IOR e /IOW alti, quindi inattivi, sui pin 14, 21 e 18 del DIP. Dopo il rilascio, selezione, indirizzo e dati devono rispettare setup e hold del datasheet NXP.
+
+**Alimentazione e livelli seriali.** Il riferimento comune è TP2. J1 e J2 portano segnali logici a 5 V. Un adattatore alimentato separatamente può pilotare RX quando il 5 V della scheda è spento. Collegare la massa prima di TX/RX. Per la prova iniziale collegare il cavo dati con alimentazioni disinserite e alimentare la scheda prima di trasmettere. A scheda spenta verificare che il cavo collegato non sollevi TP1, altrimenti scollegare il lato dati quando la scheda è spenta.
+
 ## Riferimenti
 
 - [Esempio SanDisk CompactFlash, timing PIO](https://media.digikey.com/pdf/Data%20Sheets/M-Systems%20Inc%20PDFs/SanDisk%20CompactFlash%20Memory.pdf)

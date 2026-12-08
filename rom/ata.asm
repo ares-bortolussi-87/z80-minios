@@ -80,6 +80,8 @@ boot_disk:
         or a
         sbc hl,de
         ret nz
+        xor a
+        ld (LOADED),a
         jp KERNEL_ENTRY
 
 ; A = low LBA, HL = destination. Advances HL by 512 on success.

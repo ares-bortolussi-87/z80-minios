@@ -303,10 +303,19 @@ modem:
         cp $1d
         jp z,prompt
         ld b,a
+        ld de,$ffff
 .wait_tx:
         in a,($8d)
         bit 5,a
-        jr z,.wait_tx
+        jr nz,.send
+        dec de
+        ld a,d
+        or e
+        jr nz,.wait_tx
+        ld hl,modem_blocked
+        call puts
+        jp prompt
+.send:
         ld a,b
         out ($88),a
         jr .poll
@@ -322,6 +331,8 @@ disk_error:
         db "CF boot failed",13,10,0
 modem_message:
         db "UART B 9600 8N1 / Ctrl-] exits",13,10,0
+modem_blocked:
+        db "UART B transmit timeout",13,10,0
 modem_absent:
         db "UART B not detected",13,10,0
 banner:
