@@ -39,7 +39,7 @@ La prova interattiva carica la demo, stampa `HELLO FROM RAM` e torna al prompt. 
 
 Programmare la AT28C256 con `build/boot.rom` e rileggere i 32768 byte prima di installarla. Seguire la procedura elettrica del manuale e aprire il terminale su UART A a **9600 baud, 8N1**, senza controllo di flusso e con eco locale disattivata. Il banner atteso è `Z80 ROM / RAM OK`. Un solo carattere `!` indica che la verifica della SRAM si è fermata, prima di usare lo stack.
 
-Per provare il caricamento, chiudere il terminale e lasciare la scheda al prompt. Usare il percorso del proprio device seriale.
+Per provare il caricamento, dal prompt MiniOS premere `R` per tornare alla ROM e poi chiudere il terminale. Con `--go` il caricatore avvia la demo e verifica che ritorni al prompt ROM. Usare il percorso del proprio device seriale.
 
 ```sh
 .venv/bin/python tools/serial_load.py /dev/cu.usbserial-0001 build/hello.bin --go

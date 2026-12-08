@@ -99,7 +99,7 @@ J1 e J2, visti dalla scheda e marcati sul supporto, hanno **1 GND, 2 TX, 3 RX**.
 
 ### Registri usati dal firmware
 
-Per ciascuna UART, a partire dalla propria porta base, offset 0 = RX/TX e offset 1 = IER con DLAB a zero. Con DLAB a uno, offset 0 e 1 sono DLL e DLM. Offset 2 = FCR in scrittura, offset 3 = LCR, offset 4 = MCR, offset 5 = LSR, offset 7 = scratch. Scrivere LCR=80h, DLL=0Ch, DLM=00h, LCR=03h, IER=00h, FCR=07h, MCR=00h. Si ottiene **9600 baud, 8N1**, FIFO abilitate e interrupt disabilitati. In polling il bit 0 di LSR segnala ricezione e il bit 5 disponibilità a trasmettere. I bit di errore vanno controllati durante i trasferimenti. Per il caricamento usare blocchi con conferma e ritrasmissione per evitare overrun.
+Per ciascuna UART, a partire dalla propria porta base, offset 0 = RX/TX e offset 1 = IER con DLAB a zero. Con DLAB a uno, offset 0 e 1 sono DLL e DLM. Offset 2 = FCR in scrittura, offset 3 = LCR, offset 4 = MCR, offset 5 = LSR, offset 7 = scratch. Scrivere LCR=80h, DLL=0Ch, DLM=00h, LCR=03h, IER=00h, FCR=07h, MCR=00h. Si ottiene **9600 baud, 8N1**, FIFO abilitate e interrupt disabilitati. In polling il bit 0 di LSR segnala ricezione e il bit 5 disponibilità a trasmettere. I bit di errore vanno controllati durante i trasferimenti. Il caricatore invia un byte alla volta e aspetta la conferma prima di proseguire. Dopo un rifiuto o un timeout, ricominciare il trasferimento dal prompt ROM.
 
 ## 6. Disco CompactFlash
 
@@ -112,7 +112,7 @@ Usare il modulo **SC145 v1.1** e il suo schema ufficiale per il montaggio. Sulla
 | 20 | /RESET | 24 | /WR |
 | 25 | /RD | 26 | /IORQ |
 
-Gli altri pin di J3 restano aperti per questo modulo. Su P2 collegare l'adattatore IDE–CF con pin 1 allineato e chiave al pin 20. Configurarlo come dispositivo master senza slave. Se riceve alimentazione dal pin 20, verificare il tipo di connettore, il ponticello JP1 del modulo e la compatibilità a 5 V. Se usa alimentazione esterna, usare la stessa massa e una sola via di alimentazione per l'adattatore. Inserire e rimuovere modulo e carta a scheda spenta.
+Gli altri pin di J3 restano aperti. Sul connettore IDE P2 dello SC145 allineare il pin 1 e configurare l’adattatore come master singolo a 5 V. Prima del montaggio, verificare se l’adattatore accetta il +5 V su P2.20 oppure ha il foro 20 bloccato. Nel primo caso, alimentarlo da P2.20 solo se previsto dal modello e con JP1 chiuso. Nel secondo, usare un header senza pin 20 e portare il +5 V al morsetto dedicato dell’adattatore, con massa comune. Usare una sola alimentazione e inserire o rimuovere modulo e carta a scheda spenta. J3.20 sulla scheda Z80 è invece /RESET.
 
 | Porta | Lettura | Scrittura |
 |---|---|---|
@@ -130,9 +130,9 @@ Il driver usa ATA PIO con LBA28, un settore da 512 byte per operazione e polling
 1. **Ispezione a freddo.** A chip e alimentazione rimossi, verificare continuità pin per pin, orientamento degli zoccoli, assenza di corto tra +5 V e GND e isolamento tra reti adiacenti.
 2. **Alimentazione e clock.** Dare alimentazione con limite di corrente adeguato alla sola scheda. Misurare la tensione su tutti gli zoccoli. Inserire a scheda spenta oscillatore e logica necessaria. Verificare 1,8432 MHz e le due polarità del reset.
 3. **Primo fetch.** Programmare e rileggere una EEPROM con l'immagine build/boot.rom. Installare CPU, EEPROM e SRAM. Dopo il reset acquisire A0–A15, /MREQ e /RD. La prima lettura di istruzione avviene a 0000h con /CE EEPROM basso. Verificare che i /CE delle due memorie non risultino attivi insieme durante un accesso.
-4. **RAM.** La ROM esegue il test distruttivo senza usare stack o routine CALL sull'area in prova. Provare walking bit, alias degli indirizzi e pattern 55h/AAh. Dopo il test inizializzare lo stack. Se un pattern fallisce, la ROM emette ! sulla console e si ferma prima di usare lo stack.
+4. **RAM.** La ROM esegue il test distruttivo senza usare stack o routine CALL sull'area in prova. La ROM usa i pattern 55h/AAh e un pattern derivato dall’indirizzo. Le prove approfondite al banco possono aggiungere walking bit e alias multipli. Dopo il test inizializzare lo stack. Se un pattern fallisce, la ROM emette ! sulla console e si ferma prima di usare lo stack.
 5. **Console.** Installare U7, verificare dal terminale l'inizializzazione della UART. Collegare il terminale a 9600 8N1 disabilitando l'eco locale. Verificare messaggio di avvio, eco reale, righe e caratteri ripetuti. Misurare /CS e /IOR o /IOW al pin UART e confrontare setup, durata e hold con il datasheet.
-6. **Caricamento senza disco.** Inviare un programma di test con lunghezza, CRC e conferme di blocco. Verificare che il firmware rifiuti blocchi corrotti, indirizzi ROM e scritture che invadono stack o buffer. Il programma valido deve partire e poter tornare al prompt.
+6. **Caricamento senza disco.** Inviare un programma di test con lunghezza, CRC e conferma per ogni byte. Verificare che il firmware rifiuti una CRC errata o una lunghezza fuori limite. Il caricamento parte sempre da A000h. Il programma valido deve partire e poter tornare al prompt.
 7. **Disco e UART B.** Sullo SC145 verificare i livelli e i tempi anche su P2 /DIOR e /DIOW. Avviare la ROM con una carta di prova preparata sul computer host e rileggere il settore di boot dopo un ciclo di alimentazione. Il collaudo della scrittura dal micro OS seguirà l'implementazione del driver. Provare avvio con carta scollegata, immagine corrotta e timeout. Collaudare U8 separatamente con loopback o con modem e verificare che la console resti operativa.
 8. **Registrare l'esito.** Annotare modelli effettivi, tensione, clock, misure dei tempi e riferimento della CF. Compatibilità software e integrità del disco diventano criteri di accettazione dopo il primo avvio.
 
@@ -143,7 +143,8 @@ L'emulatore implementa la CPU Z80, la ROM in sola lettura, la SRAM volatile, le 
 | RAM | Piano iniziale |
 |---|---|
 | 8000h–9FFFh | Kernel, massimo 8 KiB inclusi i dati statici. |
-| A000h–EFFFh | Applicazione, dati e stack applicativo, massimo complessivo 20 KiB. |
+| A000h–E7FFh | Area del binario applicativo caricato dalla ROM, massimo 18 KiB. |
+| E800h–EFFFh | Stack applicativo riservato, 2 KiB. |
 | F000h–F7FFh | Buffer di settore e area di lavoro firmware/kernel. |
 | F800h–FFFFh | Stack firmware/kernel. Inizio SP=0000h, prima PUSH scrive agli ultimi indirizzi della RAM. |
 
