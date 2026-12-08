@@ -37,7 +37,7 @@ La decodifica I/O usa i soli otto bit bassi dell'indirizzo. I registri interni d
 | U7, U8 | 1–2 | SC16C550BIN40 PDIP-40. U8 è opzionale al primo avvio. |
 | U9 | 1 | SN74HCT32N PDIP-14, strobi I/O. |
 | X1 | 1 | Oscillatore attivo CMOS 5 V, 1,8432 MHz, duty cycle 45–55%, uscita 0–5 V, pilotaggio adatto a tre ingressi. Modello CTS MXO45T-3C-1M843200, piedinatura nella sezione 9. |
-| R, C | vari | 100 nF ceramico per ogni integrato e oscillatore, 47 µF per ingresso alimentazione, 100 kΩ e 1 µF per reset, 1 kΩ per pulsante, 10 kΩ per pull-up, un 1N4148. |
+| R, C | vari | 100 nF ceramico per ogni integrato e oscillatore, 47 µF per ingresso alimentazione, 100 kΩ e 1 µF per reset, 1 kΩ per pulsante, 10 kΩ per pull-up, inclusi R21–R28 per D0–D7, un 1N4148. |
 | J1, J2 | 1–2 | Connettori seriali logici a tre pin. |
 | J3 | 1 | Presa femmina a 40 vie per SC145, oppure cavetto corto con orientamento marcato. |
 | Disco | 1 | SC145 revisione 1.1, adattatore IDE–CF passivo con collegamento 40 pin, carta CF True IDE che supporti il trasferimento PIO a 8 bit. |
@@ -138,7 +138,7 @@ Il driver usa ATA PIO con LBA28, un settore da 512 byte per operazione e polling
 
 ## 8. Emulatore e software previsto
 
-L'emulatore implementa la CPU Z80, la ROM in sola lettura, la SRAM volatile, le porte I/O sul byte basso, le due UART indipendenti e il sottoinsieme ATA usato dal driver. Il terminale host rappresenta UART A. Un secondo canale byte-stream può rappresentare il modem. Il disco è un file binario a settori da 512 byte. Per gli ingressi non mappati l'emulatore può restituire FFh come convenzione, mentre sul circuito possono risultare flottanti. Simulare esplicitamente disco assente, errore e timeout. Il binario di boot deve essere identico su emulatore e scheda.
+L'emulatore implementa la CPU Z80, la ROM in sola lettura, la SRAM volatile, le porte I/O sul byte basso, le due UART indipendenti e il sottoinsieme ATA usato dal driver. Il terminale host rappresenta UART A. Un secondo canale byte-stream può rappresentare il modem. Il disco è un file binario a settori da 512 byte. Per gli ingressi non mappati l'emulatore può restituire FFh come convenzione, mentre sul circuito i pull-up R21–R28 portano alto il bus dati libero dopo il tempo di assestamento. Simulare esplicitamente disco assente, errore e timeout. Il binario di boot deve essere identico su emulatore e scheda.
 
 | RAM | Piano iniziale |
 |---|---|
@@ -164,7 +164,7 @@ Possiamo scrivere e provare la ROM iniziale, il modello in emulazione e lo schel
 | J3 | Samtec SSQ-140-01-L-S | Presa 1 × 40 da 2,54 mm per SC145. La presa non è polarizzata. Marcare il pin 1 e allinearlo con P1.1. |
 | J4 | Phoenix Contact 1715721 | Morsettiera a vite a 2 poli, passo 5,08 mm. Il pin 1 riceve +5 V regolati e il pin 2 è GND. Marcare + e − sul supporto. |
 
-Usare piazzole o anelli di test isolati dal cablaggio vicino. Serigrafare TP1–TP8 sulla millefori. Collegare la massa della sonda a TP2 prima delle misure. Usare un oscilloscopio o un analizzatore con ingressi compatibili a 5 V.
+Usare piazzole o anelli di test isolati dal cablaggio vicino. Serigrafare TP1–TP11 sulla millefori. Collegare la massa della sonda a TP2 prima delle misure. Usare un oscilloscopio o un analizzatore con ingressi compatibili a 5 V.
 
 | Punto | Segnale | Valore atteso |
 |---|---|---|
@@ -176,8 +176,21 @@ Usare piazzole o anelli di test isolati dal cablaggio vicino. Serigrafare TP1–
 | TP6 | /RD | Impulsi bassi in lettura. Dopo il reset coincide con /MREQ nella prima lettura dalla ROM. |
 | TP7 | /WR | Impulsi bassi durante il test SRAM e durante le scritture I/O. Per distinguere la RAM osservare anche /MREQ. |
 | TP8 | A_TX | Alto a riposo. Sul banner i bit durano circa 104 µs a 9600 baud, 8N1. |
+| TP9 | A15 | Basso al primo fetch in 0000h. Alto durante un accesso alla SRAM da 8000h in su. |
+| TP10 | /CE_ROM | Basso durante un ciclo di memoria con A15 basso. Al primo fetch deve essere basso insieme a /RD. |
+| TP11 | /CE_RAM | Basso durante un ciclo di memoria con A15 alto. Controllarlo insieme a /WR durante il test SRAM. |
 
 Verificare prima alimentazione e massa, poi clock e reset. Con ROM nota e senza CompactFlash, acquisire /MREQ e /RD al rilascio del reset. Controllare /WR durante il test SRAM e infine TX quando appare il banner.
+
+## 10. Diagnosi del bus dati e selezione delle memorie
+
+R21–R28 sono otto resistenze da 10 kΩ. R21 collega D0 a +5 V, R22 collega D1 a +5 V, e così via fino a R28 su D7. Quando nessun integrato pilota i dati, i pull-up portano il byte verso FFh. Una linea pilotata bassa assorbe circa 0,5 mA dal proprio pull-up a 5 V.
+
+Selezione memoria. Acquisire TP9, TP10, TP11 e /RD o /WR. Durante il primo fetch risponde la EEPROM. Durante il test SRAM risponde la SRAM. Controllare che i due /CE non siano bassi insieme mentre /RD o /WR sono attivi. Per la verifica della selezione, ignorare i cicli di refresh con entrambi gli strobi inattivi.
+
+Avvio senza CompactFlash. Scollegare SC145 a scheda spenta. Acquisire /IORQ, /RD e D0–D7 all’accensione, con indirizzo I/O 17h, e verificare FFh alla fine della lettura. La ROM deve tornare al prompt. Ripetere dopo un riavvio a caldo. Con il modulo montato verificare separatamente il caso senza carta e l’avvio con una CF nota.
+
+La lettura a bus libero dipende anche dalla capacità del cablaggio, dalla sonda e dalle dispersioni. Verificare che i dati raggiungano il livello alto in tempo e che i livelli bassi restino corretti con un dispositivo attivo. L’emulatore verifica il comportamento della ROM, mentre livelli e tempi si misurano sulla scheda.
 
 ## Riferimenti
 
