@@ -36,7 +36,7 @@ La decodifica I/O usa i soli otto bit bassi dell'indirizzo. I registri interni d
 | U6 | 1 | SN74HCT14N PDIP-14, reset con ingressi Schmitt. |
 | U7, U8 | 1–2 | SC16C550BIN40 PDIP-40. U8 è opzionale al primo avvio. |
 | U9 | 1 | SN74HCT32N PDIP-14, strobi I/O. |
-| X1 | 1 | Oscillatore attivo CMOS 5 V, 1,8432 MHz, duty cycle 45–55%, uscita 0–5 V, pilotaggio adatto a tre ingressi. Pin secondo il modello acquistato. |
+| X1 | 1 | Oscillatore attivo CMOS 5 V, 1,8432 MHz, duty cycle 45–55%, uscita 0–5 V, pilotaggio adatto a tre ingressi. Modello CTS MXO45T-3C-1M843200, piedinatura nella sezione 9. |
 | R, C | vari | 100 nF ceramico per ogni integrato e oscillatore, 47 µF per ingresso alimentazione, 100 kΩ e 1 µF per reset, 1 kΩ per pulsante, 10 kΩ per pull-up, un 1N4148. |
 | J1, J2 | 1–2 | Connettori seriali logici a tre pin. |
 | J3 | 1 | Presa femmina a 40 vie per SC145, oppure cavetto corto con orientamento marcato. |
@@ -155,7 +155,36 @@ L'emulatore implementa la CPU Z80, la ROM in sola lettura, la SRAM volatile, le 
 
 Possiamo scrivere e provare la ROM iniziale, il modello in emulazione e lo scheletro del kernel con questo contratto hardware. Il caricamento da CompactFlash su scheda richiede le prove sul modulo e sulla carta. Per sviluppare le tre app in parallelo ai driver serve prima fissare la versione iniziale dell'ABI e del formato disco.
 
+## 9. Modelli di riferimento e punti di misura
+
+| Rif. | Modello | Piedinatura e montaggio |
+|---|---|---|
+| X1 | CTS MXO45T-3C-1M843200 | 1 = OE a +5 V, 7 = GND, 8 = CLK, 14 = +5 V. Riferimento sul contenitore in corrispondenza del pin 1. |
+| J1 e J2 | Molex 22-23-2031 | KK 254, 3 vie a passo 2,54 mm. Sul lato scheda 1 = GND, 2 = TX, 3 = RX. Marcare il pin 1 anche sul cavetto. |
+| J3 | Samtec SSQ-140-01-L-S | Presa 1 × 40 da 2,54 mm per SC145. La presa non è polarizzata. Marcare il pin 1 e allinearlo con P1.1. |
+| J4 | Phoenix Contact 1715721 | Morsettiera a vite a 2 poli, passo 5,08 mm. Il pin 1 riceve +5 V regolati e il pin 2 è GND. Marcare + e − sul supporto. |
+
+Usare piazzole o anelli di test isolati dal cablaggio vicino. Serigrafare TP1–TP8 sulla millefori. Collegare la massa della sonda a TP2 prima delle misure. Usare un oscilloscopio o un analizzatore con ingressi compatibili a 5 V.
+
+| Punto | Segnale | Valore atteso |
+|---|---|---|
+| TP1 | +5 V | A scheda accesa circa 5,0 V rispetto a TP2. Controllare anche VCC ai chip. |
+| TP2 | GND | Riferimento della sonda. Continuità con J4.2 a scheda spenta. |
+| TP3 | CLK | 1,8432 MHz, periodo circa 542,5 ns. Controllare anche su U1.6. |
+| TP4 | /RESET | Basso durante reset, alto a riposo. Verificare almeno tre periodi di clock stabile prima del rilascio. |
+| TP5 | /MREQ | Impulsi bassi nelle letture e scritture di memoria. Acquisire insieme a TP4 e TP6 per vedere il primo fetch. |
+| TP6 | /RD | Impulsi bassi in lettura. Dopo il reset coincide con /MREQ nella prima lettura dalla ROM. |
+| TP7 | /WR | Impulsi bassi durante il test SRAM e durante le scritture I/O. Per distinguere la RAM osservare anche /MREQ. |
+| TP8 | A_TX | Alto a riposo. Sul banner i bit durano circa 104 µs a 9600 baud, 8N1. |
+
+Verificare prima alimentazione e massa, poi clock e reset. Con ROM nota e senza CompactFlash, acquisire /MREQ e /RD al rilascio del reset. Controllare /WR durante il test SRAM e infine TX quando appare il banner.
+
 ## Riferimenti
+
+- [CTS MXO45 e MXO45HS](https://www.ctscorp.com/Files/DataSheets/Passives/FCP/Clock-Oscillators/clock-ocillators-MXO45_MXO45HS-datasheet.pdf)
+- [Molex 22-23-2031](https://www.molex.com/pdm_docs/sd/022232031_sd.pdf)
+- [Samtec SSQ-140-01-L-S](https://www.samtec.com/products/ssq-140-01-l-s)
+- [Phoenix Contact 1715721](https://www.phoenixcontact.com/us/products/1715721)
 
 - [Zilog Z8400/Z84C00, piedinatura e timing](https://www.radiomag.com.de/datasheets/ps0178-19386.pdf)
 - [Microchip AT28C256, tabella dei pin PDIP](https://ww1.microchip.com/downloads/aemDocuments/documents/MPD/ProductDocuments/DataSheets/AT28C256-Industrial-Grade-256-Kbit-Paged-Parallel-EEPROM-Data-Sheet-DS20006386.pdf)
