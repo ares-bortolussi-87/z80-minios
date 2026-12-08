@@ -6,6 +6,7 @@ Bootloader in EEPROM e micro sistema operativo per un computer Z80 a 5 V. Il cod
 - [Manuale illustrato di montaggio e collegamento (.docx)](docs/Manuale-Z80-RevA.docx)
 - [Schema elettrico generale, tavola A3](docs/Schema-elettrico-Z80-RevA.png)
 - [Schema di dettaglio, UART e connettori](docs/Schema-elettrico-Z80-RevA-dettaglio.png)
+- [Progetto KiCad modificabile e PDF vettoriale](docs/kicad/)
 - [Repository della suite](https://github.com/ares-bortolussi-87/z80-microsuite)
 
 ## ROM di avvio e primo kernel
