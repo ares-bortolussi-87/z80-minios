@@ -13,16 +13,11 @@ LBA_NEXT equ $f401
 
 ; Return to the ROM caller on missing, unreadable, or invalid media.
 boot_disk:
-        in a,(ATA_STATUS)
-        cp $ff
-        ret z
-        or a
-        ret z
-        call ata_idle
+        call ata_wait_ready
         ret c
         port_write ATA_DEVICE, $e0
         call ata_settle
-        call ata_idle
+        call ata_wait_ready
         ret c
         port_write ATA_FEATURES, $01
         port_write ATA_STATUS, $ef
@@ -124,6 +119,28 @@ ata_settle:
         in a,(ATA_STATUS)
         in a,(ATA_STATUS)
         in a,(ATA_STATUS)
+        ret
+
+; At power-on the card may temporarily report 00h or BSY.
+; The undriven bus reads FFh once the data pull-ups have settled.
+ata_wait_ready:
+        ld de,$ffff
+.poll:
+        in a,(ATA_STATUS)
+        cp $ff
+        jr z,.error
+        and $c0
+        cp $40
+        jr z,.ready
+        dec de
+        ld a,d
+        or e
+        jr nz,.poll
+.error:
+        scf
+        ret
+.ready:
+        or a
         ret
 
 ; Poll until BSY clears. Reject the two common undriven/absent values.

@@ -48,6 +48,29 @@ class CompactFlash:
         self.status = 0x51
 
 
+class SlowCompactFlash(CompactFlash):
+    def __init__(self, image):
+        super().__init__(image)
+        self.pending_status = deque([0] * 8 + [0x80] * 8)
+        self.commands = []
+
+    def read(self, register):
+        if register == 7 and self.pending_status:
+            return self.pending_status.popleft()
+        return super().read(register)
+
+    def write(self, register, value):
+        if register == 7:
+            assert not self.pending_status, 'Command issued while the card was busy'
+            self.commands.append(value)
+        super().write(register, value)
+        if register == 7:
+            # CLEAR BSY before DRQ to exercise both stages of the read wait.
+            self.pending_status.extend([0x80] * 6)
+            if value == 0x20:
+                self.pending_status.extend([0x50] * 6)
+
+
 class Board:
     def __init__(self, rom, broken_ram=False, disk=None, modem=False):
         if len(rom) != 0x8000:
@@ -194,6 +217,11 @@ def disk_and_modem_test(rom, image):
     boot.rx.extend(b'\x1d')
     boot.until(lambda: boot.tx.endswith(PROMPT))
 
+    slow_disk = SlowCompactFlash(image)
+    slow_boot = Board(rom, disk=slow_disk)
+    slow_boot.until(lambda: slow_boot.tx.endswith(b'os> '))
+    assert slow_disk.commands == [0xef, 0x20, 0x20]
+
     invalid = bytearray(image)
     invalid[-1] ^= 1
     max_kernel = b'\xc3\x08\x00' + bytes(8192 - 3)
@@ -209,7 +237,7 @@ def disk_and_modem_test(rom, image):
         assert b'Z80 MiniOS / CF' not in failed.tx
         failed.rx.extend(b'B')
         failed.until(lambda: b'CF boot failed' in failed.tx)
-    print('OK: CF boot, 16 sectors, read failure, CRC, BSY timeout, UART B bridge')
+    print('OK: CF boot, slow startup, delayed DRQ, 16 sectors, read failure, CRC, BSY timeout, UART B bridge')
 
 
 def interactive(board, program):

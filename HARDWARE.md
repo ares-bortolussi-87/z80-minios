@@ -123,7 +123,7 @@ Gli altri pin di J3 restano aperti. Sul connettore IDE P2 dello SC145 allineare 
 | 16h | Device/Head | Device/Head |
 | 17h | Status | Command |
 
-Il driver usa ATA PIO con LBA28, un settore da 512 byte per operazione e polling con timeout. Dopo il reset seleziona il master e abilita la modalità a 8 bit con SET FEATURES EFh, sottofunzione 01h. Attende la fine del comando e verifica ERR prima del primo trasferimento. La ROM usa READ SECTORS 20h e controlla BSY, DRQ, ERR e DF nelle rispettive fasi, compreso lo stato finale del comando. La scrittura è prevista per il micro OS. Richiederà verifiche di stato e il flush quando richiesto e supportato dalla carta. Nessuna dipendenza dal registro Alternate Status. La singola CF va qualificata con dati noti, prova di scrittura su supporto di test e rilettura dopo spegnimento. Una CF che rifiuta il comando a 8 bit rimane fuori dalla configurazione.
+Il driver usa ATA PIO con LBA28, un settore da 512 byte per operazione e polling con timeout. Dopo il reset attende BSY=0 e DRDY=1, seleziona il master e ripete l’attesa prima di abilitare la modalità a 8 bit con SET FEATURES EFh, sottofunzione 01h. Attende la fine del comando e verifica ERR prima del primo trasferimento. La ROM usa READ SECTORS 20h e controlla BSY, DRQ, ERR e DF nelle rispettive fasi, compreso lo stato finale del comando. La scrittura è prevista per il micro OS. Richiederà verifiche di stato e il flush quando richiesto e supportato dalla carta. Nessuna dipendenza dal registro Alternate Status. La singola CF va qualificata con dati noti, prova di scrittura su supporto di test e rilettura dopo spegnimento. Una CF che rifiuta il comando a 8 bit rimane fuori dalla configurazione.
 
 ## 7. Dal banco a una macchina funzionante
 
@@ -193,7 +193,21 @@ Avvio senza CompactFlash. Scollegare SC145 a scheda spenta. Acquisire /IORQ, /RD
 
 La lettura a bus libero dipende anche dalla capacità del cablaggio, dalla sonda e dalle dispersioni. Verificare che i dati raggiungano il livello alto in tempo e che i livelli bassi restino corretti con un dispositivo attivo. L’emulatore verifica il comportamento della ROM, mentre livelli e tempi si misurano sulla scheda.
 
+## 11. Verifica delle temporizzazioni al banco
+
+La ROM ora attende BSY=0 e DRDY=1 prima di configurare la CompactFlash. Una risposta iniziale 00h è ammessa durante questa attesa. FFh indica bus libero e interrompe il tentativo. Se la carta resta bloccata oltre il limite, la ROM torna al suo prompt. Questo comportamento è verificato in emulazione.
+
+**Clock e reset.** Il clock da 1,8432 MHz ha un periodo di 542,5 ns. A alimentazione stabile occorrono almeno tre cicli completi di clock in reset. Acquisire insieme +5 V su TP1, CLK su TP3 e /RESET su TP4. Ripetere a freddo, con il pulsante e dopo un breve spegnimento. Contare i cicli dopo che il clock è stabile, prima che /RESET torni alto.
+
+**Lettura EEPROM e SRAM.** Per l’EEPROM da 150 ns, il percorso /MREQ → U4 → /CE → dati ha una stima parziale di 43 + 150 = 193 ns. Per la SRAM da 55 ns la stima parziale è 98 ns. I 43 ns si riferiscono alla specifica TI a 4,5 V e 50 pF. Misurare /CE, /RD e almeno una linea dati durante il primo fetch e durante una lettura SRAM. Verificare anche la finestra dall’indirizzo stabile e da /OE. Le somme parziali lasciano fuori indirizzo, altri percorsi, setup della CPU e carico reale.
+
+**Dati con CF assente.** Con 10 kΩ, una capacità d’esempio di 50 pF dà una costante di tempo di 0,5 µs. A 100 pF sale a 1 µs. La capacità effettiva comprende ingressi, fili e sonda. Senza SC145, acquisire la lettura I/O 17h e campionare D0–D7 alla fine dello strobe. Verificare FFh e il prompt ROM. Con la CF montata, verificare sia i livelli alti e bassi sia i tempi sul lato P2 dello SC145.
+
+**UART e CompactFlash.** L’emulatore prova l’ordine dei comandi e il polling. Le larghezze e i tempi di setup e hold sono elettrici e dipendono anche dalla carta. Su U7/U8 misurare selezione, strobe e dati secondo le figure NXP con /AS a massa. Sul connettore P2 misurare /DIOR e /DIOW durante l’avvio e confrontare con il datasheet della carta scelta.
+
 ## Riferimenti
+
+- [Esempio SanDisk CompactFlash, timing PIO](https://media.digikey.com/pdf/Data%20Sheets/M-Systems%20Inc%20PDFs/SanDisk%20CompactFlash%20Memory.pdf)
 
 - [CTS MXO45 e MXO45HS](https://www.ctscorp.com/Files/DataSheets/Passives/FCP/Clock-Oscillators/clock-ocillators-MXO45_MXO45HS-datasheet.pdf)
 - [Molex 22-23-2031](https://www.molex.com/pdm_docs/sd/022232031_sd.pdf)

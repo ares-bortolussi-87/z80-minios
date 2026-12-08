@@ -57,7 +57,7 @@ La ROM accetta lunghezze da 1 a 18432 byte nell'intervallo A000h–E7FFh. NAK (1
 .venv/bin/python tools/emulator.py --disk build/cf.img
 ```
 
-All’accensione si tenta l’avvio dalla CF. Se la verifica fallisce, compare il prompt della ROM. Una CF lenta all’accensione si può riprovare con `B`. Il kernel avviato mostra `Z80 MiniOS / CF` e `os>`. `V` mostra la versione, `R` torna alla ROM. `M` si usa dal prompt della ROM.
+All’accensione si tenta l’avvio dalla CF. Se la verifica fallisce, compare il prompt della ROM. La ROM attende che la CF segnali BSY=0 e DRDY=1 entro il limite di polling. Se il tentativo termina prima che la carta sia pronta, dal prompt ROM si può riprovare con `B`. Il kernel avviato mostra `Z80 MiniOS / CF` e `os>`. `V` mostra la versione, `R` torna alla ROM. `M` si usa dal prompt della ROM.
 
 | Posizione | Formato |
 |---|---|
