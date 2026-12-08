@@ -37,6 +37,7 @@ La decodifica I/O usa i soli otto bit bassi dell'indirizzo. I registri interni d
 | U7, U8 | 1–2 | SC16C550BIN40 PDIP-40. U8 è opzionale al primo avvio. |
 | U9 | 1 | SN74HCT32N PDIP-14, strobi I/O. |
 | U10 | 1 | SN74AHCT125N PDIP-14, buffer di clock. C13 = 100 nF. |
+| U11 | 1 | MCP120-475DI/TO TO-92, supervisore. R29 = 1 kΩ, C14 = 100 nF. |
 | X1 | 1 | Oscillatore attivo CMOS 5 V, 1,8432 MHz, duty cycle 45–55%, uscita HCMOS verso l’ingresso del buffer U10. Modello CTS MXO45T-3C-1M843200, piedinatura nella sezione 9. |
 | R, C | vari | 100 nF ceramico per ogni integrato e oscillatore, 47 µF per ingresso alimentazione, 100 kΩ e 1 µF per reset, 1 kΩ per pulsante, 10 kΩ per pull-up, inclusi R21–R28 per D0–D7, un 1N4148. |
 | J1, J2 | 1–2 | Connettori seriali logici a tre pin. |
@@ -72,7 +73,9 @@ U10 SN74AHCT125N (PDIP-14). Pin 14 a +5 V e pin 7 a GND, con C13 da 100 nF tra i
 
 U6 ha pin 14 a +5 V e pin 7 GND. Il nodo RC va al pin 1, con 100 kΩ verso +5 V e 1 µF verso GND. Il pulsante normalmente aperto scarica il nodo verso GND attraverso 1 kΩ. Montare un 1N4148 con anodo al nodo RC e catodo al +5 V per favorire la scarica a spegnimento. U6.2 è RESET attivo alto e va a U6.3, U5.5 e ai pin 35 delle UART. U6.4 è /RESET e va a U1.26 e J3.20. Collegare a GND gli ingressi U6.5, 9, 11 e 13 e lasciare aperte le rispettive uscite 6, 8, 10 e 12.
 
-Il reset deve rimanere attivo per almeno tre cicli della CPU con clock e alimentazione stabili. Verificare accensione, pulsante e spegnimento/riaccensione ravvicinati. Se l'alimentatore sale lentamente o il reset non si ripete in modo affidabile, sostituire la rete RC con un supervisore 5 V dimensionato per l'alimentazione impiegata e ripetere le misure.
+Il reset deve rimanere attivo per almeno tre cicli della CPU con clock e alimentazione stabili. Il supervisore U11 mantiene attivo il reset durante la salita del 5 V. Ripetere le prove con accensione normale, rampa lenta, pulsante e spegnimento/riaccensione ravvicinati.
+
+U11 è il supervisore Microchip MCP120-475DI/TO, variante TO-92 con piedinatura D. Pin 1 /POR verso R29 da 1 kΩ e poi al nodo RESET_RC, pin 2 a +5 V e pin 3 a GND. Mettere C14 da 100 nF tra pin 2 e 3 vicino al supervisore. L’uscita open drain di U11 agisce soltanto sul nodo RC. U6 continua a generare RESET e /RESET. Su un prototipo già cablato si aggiungono U11, R29 e C14 al nodo comune a U6.1, R1, C1 e D1. Lasciare in sede il pulsante e il circuito RC. Il pin 1 del supervisore deve raggiungere il nodo attraverso R29.
 
 ## 5. UART e connettori
 
@@ -126,7 +129,7 @@ Gli altri pin di J3 restano aperti. Sul connettore IDE P2 dello SC145 allineare 
 | 16h | Device/Head | Device/Head |
 | 17h | Status | Command |
 
-Il driver usa ATA PIO con LBA28, un settore da 512 byte per operazione e polling con timeout. Dopo il reset attende BSY=0 e DRDY=1, seleziona il master e ripete l’attesa prima di abilitare la modalità a 8 bit con SET FEATURES EFh, sottofunzione 01h. Attende la fine del comando e verifica ERR prima del primo trasferimento. La ROM usa READ SECTORS 20h e controlla BSY, DRQ, ERR e DF nelle rispettive fasi, compreso lo stato finale del comando. La scrittura è prevista per il micro OS. Richiederà verifiche di stato e il flush quando richiesto e supportato dalla carta. Nessuna dipendenza dal registro Alternate Status. La singola CF va qualificata con dati noti, prova di scrittura su supporto di test e rilettura dopo spegnimento. Una CF che rifiuta il comando a 8 bit rimane fuori dalla configurazione.
+Il driver usa ATA PIO con LBA28, un settore da 512 byte per operazione e polling con timeout. Dopo il reset attende BSY=0, DRDY=1 e DRQ=0, seleziona il master e ripete l’attesa prima di abilitare la modalità a 8 bit con SET FEATURES EFh, sottofunzione 01h. Attende la fine del comando e verifica ERR prima del primo trasferimento. La ROM usa READ SECTORS 20h e controlla BSY, DRQ, ERR e DF nelle rispettive fasi, compreso lo stato finale del comando. La scrittura è prevista per il micro OS. Richiederà verifiche di stato e il flush quando richiesto e supportato dalla carta. Nessuna dipendenza dal registro Alternate Status. La singola CF va qualificata con dati noti, prova di scrittura su supporto di test e rilettura dopo spegnimento. Una CF che rifiuta il comando a 8 bit rimane fuori dalla configurazione.
 
 ## 7. Dal banco a una macchina funzionante
 
@@ -198,7 +201,7 @@ La lettura a bus libero dipende anche dalla capacità del cablaggio, dalla sonda
 
 ## 11. Verifica delle temporizzazioni al banco
 
-La ROM ora attende BSY=0 e DRDY=1 prima di configurare la CompactFlash. Una risposta iniziale 00h è ammessa durante questa attesa. FFh indica bus libero e interrompe il tentativo. Se la carta resta bloccata oltre il limite, la ROM torna al suo prompt. Questo comportamento è verificato in emulazione.
+La ROM ora attende BSY=0, DRDY=1 e DRQ=0 prima di configurare la CompactFlash. Una risposta iniziale 00h è ammessa durante questa attesa. FFh indica bus libero e interrompe il tentativo. Se la carta resta bloccata oltre il limite, la ROM torna al suo prompt. Questo comportamento è verificato in emulazione.
 
 **Clock e reset.** Il clock da 1,8432 MHz ha un periodo di 542,5 ns. A alimentazione stabile occorrono almeno tre cicli completi di clock in reset. Acquisire insieme +5 V su TP1, CLK su TP3 e /RESET su TP4. Ripetere a freddo, con il pulsante e dopo un breve spegnimento. Contare i cicli dopo che il clock è stabile, prima che /RESET torni alto.
 
@@ -228,7 +231,18 @@ La ROM verifica la SRAM con 55h, AAh e due passaggi distinti che scrivono e rile
 
 Lo Z84C00 è fuori produzione secondo il bollettino Zilog. Anche la famiglia SC16C550B è indicata come End of Life da NXP. Per montare il prototipo occorrono le versioni DIP documentate o ricambi qualificati sul banco. Prima di acquistare un ricambio, verificare piedinatura, polarità degli strobi, livelli a 5 V e funzionamento della UART a 9600 baud.
 
+## 14. Reset con rampa lenta e disco occupato
+
+Con una salita lineare ideale da 0 a 5 V in 500 ms e una costante RC di 100 ms, il vecchio nodo RESET_RC arriva a circa 3,51 V quando l’alimentazione raggiunge 4,50 V. Il timer RC da solo può quindi avere già superato la soglia dell’inverter. U11 monitora l’alimentazione, con soglia da 4,50 a 4,75 V e ritardo di rilascio di almeno 150 ms nelle condizioni specificate da Microchip. Il nodo RC si carica dopo che U11 ha rilasciato /POR.
+
+Acquisire TP1 (+5 V), TP3 (CLK), TP4 (/RESET) e, se possibile, U11.1 (/POR). Provare una rampa lenta, un’accensione normale, un breve spegnimento e il pulsante. Misurare il ritardo da alimentazione stabilizzata a rilascio /POR e verificare almeno tre periodi di clock stabile prima del rilascio di /RESET. Misurare il 5 V anche su U11.2 con la CompactFlash montata.
+
+La ROM emette comandi ATA solo quando BSY=0, DRDY=1 e DRQ=0. Se DRQ resta alto da un trasferimento precedente, la ROM ritorna al prompt senza scrivere nuovi comandi. Se B continua a fallire, premere RESET per riavviare CPU e scheda CF. Una prova in emulazione confronta il comportamento con una carta che mantiene DRQ alto.
+
 ## Riferimenti
+
+- [Microchip MCP120/130](https://ww1.microchip.com/downloads/en/DeviceDoc/11184d.pdf)
+- [ATA/ATAPI-6, bozza tecnica](https://pdos.csail.mit.edu/6.828/2018/readings/hardware/ATA-d1410r3a.pdf)
 
 - [Zilog PS0178 · caratteristiche DC e tempi del clock](https://www.radiomag.com.de/datasheets/ps0178-19386.pdf)
 - [CTS MXO45 · livelli di uscita](https://www.ctscorp.com/Files/DataSheets/Passives/FCP/Clock-Oscillators/clock-ocillators-MXO45_MXO45HS-datasheet.pdf)

@@ -50,12 +50,14 @@ for i,side in [(1,'A'),(2,'B')]:
 cf={**wires(range(16,8,-1),'A'),**wires(range(27,35),'D'),17:'GND',18:'+5V',20:'/RESET',24:'/WR',25:'/RD',26:'/IORQ'}
 check('J3',{pin:cf.get(pin) for pin in range(1,41)})
 check('J4',voltage)
+check('U11', {1: '/POR', 2: '+5V', 3: 'GND'})
+check('R29', {1: 'RESET_RC', 2: '/POR'})
 check('R1',{1:'+5V',2:'RESET_RC'})
 check('R2', {1: 'RESET_RC', 2: 'Net-(R2-Pad2)'})
 check('SW1', {1: 'Net-(R2-Pad2)', 2: 'GND'})
 check('D1',{1:'+5V',2:'RESET_RC'})
 check('C1',{1:'RESET_RC',2:'GND'})
-for i in range(2, 14):
+for i in range(2, 15):
     check(f'C{i}', voltage)
 for i,n in enumerate(['/INT','/NMI','/WAIT','/BUSREQ','/MREQ','/IORQ','/RD','/WR']+[side+'_'+n for side in 'AB' for n in ['RX','/CTS','/DSR','/DCD','/RI']],3):
     check(f'R{i}',{1:'+5V',2:n})

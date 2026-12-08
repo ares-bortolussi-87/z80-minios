@@ -87,10 +87,8 @@ boot_disk:
 ; A = low LBA, HL = destination. Advances HL by 512 on success.
 ata_read_sector:
         push af
-        call ata_idle
+        call ata_wait_ready
         jr c,.fail
-        and $08
-        jr nz,.fail
         port_write ATA_COUNT, 1
         pop af
         out (ATA_LBA0),a
@@ -131,7 +129,8 @@ ata_wait_ready:
         in a,(ATA_STATUS)
         cp $ff
         jr z,.error
-        and $c0
+        ; Do not write the task file if the previous command still owns it.
+        and $c8
         cp $40
         jr z,.ready
         dec de

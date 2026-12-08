@@ -57,6 +57,9 @@ class SlowCompactFlash(CompactFlash):
     def read(self, register):
         if register == 7 and self.pending_status:
             return self.pending_status.popleft()
+        if register == 0 and len(self.data) == 1:
+            # One command finished; the card can briefly drop DRDY before the next.
+            self.pending_status.extend([0x10] * 8)
         return super().read(register)
 
     def write(self, register, value):
@@ -305,7 +308,15 @@ def disk_and_modem_test(rom, image):
         assert b'Z80 MiniOS / CF' not in failed.tx
         failed.rx.extend(b'B')
         failed.until(lambda: b'CF boot failed' in failed.tx)
-    print('OK: CF boot, slow startup, delayed DRQ, 16 sectors, read and 8-bit mode failure, CRC, BSY timeout, UART B bridge and timeout, warm boot RAM')
+    pending_disk = CompactFlash(image)
+    pending_disk.status = 0x58  # DRDY + DRQ: an earlier command still owns the data port.
+    recovery = Board(rom, disk=pending_disk)
+    recovery.until(lambda: recovery.tx.endswith(PROMPT))
+    recovery.rx.extend(b'B')
+    recovery.until(lambda: recovery.tx.endswith(PROMPT) and b'CF boot failed' in recovery.tx)
+    assert pending_disk.registers == bytes(8), 'The ROM wrote to the task file while DRQ was asserted'
+
+    print('OK: CF boot, delayed DRQ, 16 sectors, read and 8-bit mode failure, CRC, BSY/DRQ recovery, UART B bridge and timeout, warm boot RAM')
 
 
 def interactive(board, program):
