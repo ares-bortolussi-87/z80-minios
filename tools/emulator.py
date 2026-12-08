@@ -220,6 +220,22 @@ def smoke_test(rom, payload):
     faulty_board = Board(rom, broken_ram=True)
     faulty_board.until(lambda: faulty_board.cpu.halted)
     assert faulty_board.tx == b'!'
+    # In this fault, two addresses mapped to one cell have the same H XOR L.
+    aliased = Board(rom)
+
+    def aliased_address(address):
+        return address ^ 0x0101 if address & 0x0100 else address
+
+    def write_aliased(address, value):
+        if address >= 0x8000:
+            aliased.cpu.memory[aliased_address(address)] = value
+
+    aliased.cpu.set_read_callback(lambda address: aliased.cpu.memory[aliased_address(address)])
+    aliased.cpu.set_write_callback(write_aliased)
+    aliased.cpu.mark_addrs(0x8000, 0x8000, aliased.cpu.READ_MARK | aliased.cpu.WRITE_MARK)
+    aliased.until(lambda: aliased.cpu.halted)
+    assert aliased.tx == b'!'
+
     # Exercise the entire serial window without transferring control to it.
     limit = 0x4800
     boundary = Board(rom)
@@ -231,7 +247,7 @@ def smoke_test(rom, payload):
     assert boundary.cpu.memory[0xe800] == stop
     assert boundary.cpu.memory[0:0x8000] == rom
 
-    print('OK: reset, UART, echo, invalid length, CRC, timeout, 18 KiB load, RET, faulty RAM')
+    print('OK: reset, UART, echo, invalid length, CRC, timeout, 18 KiB load, RET, faulty RAM and A0/A8 alias')
 
 
 def disk_and_modem_test(rom, image):

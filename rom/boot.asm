@@ -35,6 +35,25 @@ NAK equ $15
         jr nz,.check
         endm
 
+        ; Write one byte of the address to every cell, then read the whole range.
+        ; Running the high and low byte independently distinguishes every pair.
+        macro ram_address_pattern byte_register
+        ld hl,$8000
+.fill:
+        ld (hl),byte_register
+        inc hl
+        bit 7,h
+        jr nz,.fill
+        ld hl,$8000
+.check:
+        ld a,byte_register
+        cp (hl)
+        jp nz,ram_error
+        inc hl
+        bit 7,h
+        jr nz,.check
+        endm
+
         jp reset
         defs $0008-$,$ff
         jp prompt
@@ -54,23 +73,8 @@ reset:
         ; No stack access until the entire SRAM has been checked.
         ram_pattern $55
         ram_pattern $aa
-        ld hl,$8000
-.address_fill:
-        ld a,h
-        xor l
-        ld (hl),a
-        inc hl
-        bit 7,h
-        jr nz,.address_fill
-        ld hl,$8000
-.address_check:
-        ld a,h
-        xor l
-        cp (hl)
-        jp nz,ram_error
-        inc hl
-        bit 7,h
-        jr nz,.address_check
+        ram_address_pattern h
+        ram_address_pattern l
 
         ld sp,$0000
         xor a

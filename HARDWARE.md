@@ -36,7 +36,8 @@ La decodifica I/O usa i soli otto bit bassi dell'indirizzo. I registri interni d
 | U6 | 1 | SN74HCT14N PDIP-14, reset con ingressi Schmitt. |
 | U7, U8 | 1–2 | SC16C550BIN40 PDIP-40. U8 è opzionale al primo avvio. |
 | U9 | 1 | SN74HCT32N PDIP-14, strobi I/O. |
-| X1 | 1 | Oscillatore attivo CMOS 5 V, 1,8432 MHz, duty cycle 45–55%, uscita 0–5 V, pilotaggio adatto a tre ingressi. Modello CTS MXO45T-3C-1M843200, piedinatura nella sezione 9. |
+| U10 | 1 | SN74AHCT125N PDIP-14, buffer di clock. C13 = 100 nF. |
+| X1 | 1 | Oscillatore attivo CMOS 5 V, 1,8432 MHz, duty cycle 45–55%, uscita HCMOS verso l’ingresso del buffer U10. Modello CTS MXO45T-3C-1M843200, piedinatura nella sezione 9. |
 | R, C | vari | 100 nF ceramico per ogni integrato e oscillatore, 47 µF per ingresso alimentazione, 100 kΩ e 1 µF per reset, 1 kΩ per pulsante, 10 kΩ per pull-up, inclusi R21–R28 per D0–D7, un 1N4148. |
 | J1, J2 | 1–2 | Connettori seriali logici a tre pin. |
 | J3 | 1 | Presa femmina a 40 vie per SC145, oppure cavetto corto con orientamento marcato. |
@@ -65,7 +66,9 @@ Ogni riga elenca i pin nello stesso ordine dei segnali. Unire solo pin omonimi d
 
 ## 4. Clock e reset
 
-Distribuire l'uscita del modulo X1 a U1.6 e a U7.16/U8.16. Se il modulo ha un ingresso OE, seguire il suo datasheet e fissarlo nello stato abilitato. Collegare lo schermo dell'oscilloscopio alla massa della scheda e misurare il clock direttamente su U1.6.
+Collegare X1.8 a U10.2 (CLK_X1). Il buffer non invertente U10.3 pilota CLK verso U1.6, U7.16 e U8.16. Collegare U10.1 a massa per abilitarlo. X1.1 va a +5 V. Misurare il clock bufferizzato su TP3 e sul pin U1.6. Se hai già cablato la revisione A precedente, rimuovi il collegamento diretto da X1.8 ai tre ingressi. I tre ingressi devono ricevere CLK soltanto da U10.3, mentre X1.8 va soltanto a U10.2.
+
+U10 SN74AHCT125N (PDIP-14). Pin 14 a +5 V e pin 7 a GND, con C13 da 100 nF tra i due vicino al chip. Le abilitazioni delle tre sezioni inutilizzate (pin 4, 10 e 13) vanno a +5 V. I rispettivi ingressi 5, 9 e 12 vanno a GND. Lasciare aperte le uscite 6, 8 e 11.
 
 U6 ha pin 14 a +5 V e pin 7 GND. Il nodo RC va al pin 1, con 100 kΩ verso +5 V e 1 µF verso GND. Il pulsante normalmente aperto scarica il nodo verso GND attraverso 1 kΩ. Montare un 1N4148 con anodo al nodo RC e catodo al +5 V per favorire la scarica a spegnimento. U6.2 è RESET attivo alto e va a U6.3, U5.5 e ai pin 35 delle UART. U6.4 è /RESET e va a U1.26 e J3.20. Collegare a GND gli ingressi U6.5, 9, 11 e 13 e lasciare aperte le rispettive uscite 6, 8, 10 e 12.
 
@@ -130,7 +133,7 @@ Il driver usa ATA PIO con LBA28, un settore da 512 byte per operazione e polling
 1. **Ispezione a freddo.** A chip e alimentazione rimossi, verificare continuità pin per pin, orientamento degli zoccoli, assenza di corto tra +5 V e GND e isolamento tra reti adiacenti.
 2. **Alimentazione e clock.** Dare alimentazione con limite di corrente adeguato alla sola scheda. Misurare la tensione su tutti gli zoccoli. Inserire a scheda spenta oscillatore e logica necessaria. Verificare 1,8432 MHz e le due polarità del reset.
 3. **Primo fetch.** Programmare e rileggere una EEPROM con l'immagine build/boot.rom. Installare CPU, EEPROM e SRAM. Dopo il reset acquisire A0–A15, /MREQ e /RD. La prima lettura di istruzione avviene a 0000h con /CE EEPROM basso. Verificare che i /CE delle due memorie non risultino attivi insieme durante un accesso.
-4. **RAM.** La ROM esegue il test distruttivo senza usare stack o routine CALL sull'area in prova. La ROM usa i pattern 55h/AAh e un pattern derivato dall’indirizzo. Le prove approfondite al banco possono aggiungere walking bit e alias multipli. Dopo il test inizializzare lo stack. Se un pattern fallisce, la ROM emette ! sulla console e si ferma prima di usare lo stack.
+4. **RAM.** La ROM esegue il test distruttivo senza usare stack o routine CALL sull'area in prova. La ROM usa 55h, AAh e due pattern separati, byte alto e byte basso dell’indirizzo. Le prove approfondite al banco possono aggiungere walking bit e alias multipli. Dopo il test inizializzare lo stack. Se un pattern fallisce, la ROM emette ! sulla console e si ferma prima di usare lo stack.
 5. **Console.** Installare U7, verificare dal terminale l'inizializzazione della UART. Collegare il terminale a 9600 8N1 disabilitando l'eco locale. Verificare messaggio di avvio, eco reale, righe e caratteri ripetuti. Misurare /CS e /IOR o /IOW al pin UART e confrontare setup, durata e hold con il datasheet.
 6. **Caricamento senza disco.** Inviare un programma di test con lunghezza, CRC e conferma per ogni byte. Verificare che il firmware rifiuti una CRC errata o una lunghezza fuori limite. Il caricamento parte sempre da A000h. Il programma valido deve partire e poter tornare al prompt.
 7. **Disco e UART B.** Sullo SC145 verificare i livelli e i tempi anche su P2 /DIOR e /DIOW. Avviare la ROM con una carta di prova preparata sul computer host e rileggere il settore di boot dopo un ciclo di alimentazione. Il collaudo della scrittura dal micro OS seguirà l'implementazione del driver. Provare avvio con carta scollegata, immagine corrotta e timeout. Collaudare U8 separatamente con loopback o con modem e verificare che la console resti operativa.
@@ -217,7 +220,21 @@ Le prove in emulazione coprono un caricamento seriale da 18 KiB e controllano il
 
 **Alimentazione e livelli seriali.** Il riferimento comune è TP2. J1 e J2 portano segnali logici a 5 V. Un adattatore alimentato separatamente può pilotare RX quando il 5 V della scheda è spento. Collegare la massa prima di TX/RX. Per la prova iniziale collegare il cavo dati con alimentazioni disinserite e alimentare la scheda prima di trasmettere. A scheda spenta verificare che il cavo collegato non sollevi TP1, altrimenti scollegare il lato dati quando la scheda è spenta.
 
+## 13. Margine di clock, diagnosi RAM e disponibilità
+
+A 5,0 V il datasheet CTS specifica per carico CMOS un livello basso massimo di 0,1 × VCC = 0,50 V. L’ingresso CLK dello Z84C00 ammette al massimo 0,45 V. Sul livello alto, 0,9 × VCC = 4,50 V contro il minimo dello Z80 di VCC − 0,6 V = 4,40 V. U10 riceve il clock con soglie TTL e pilota un’uscita CMOS, aumentando il margine. Verificare su U1.6 il livello basso ≤ 0,45 V, il livello alto ≥ VCC − 0,6 V e i tempi dei fronti previsti per la sigla di CPU montata.
+
+La ROM verifica la SRAM con 55h, AAh e due passaggi distinti che scrivono e rileggono prima il byte alto, poi il byte basso di tutti gli indirizzi. Due indirizzi distinti differiscono in almeno uno dei due passaggi. Un guasto simulato A0/A8 superava il vecchio test XOR e ora viene rilevato prima che lo stack sia inizializzato.
+
+Lo Z84C00 è fuori produzione secondo il bollettino Zilog. Anche la famiglia SC16C550B è indicata come End of Life da NXP. Per montare il prototipo occorrono le versioni DIP documentate o ricambi qualificati sul banco. Prima di acquistare un ricambio, verificare piedinatura, polarità degli strobi, livelli a 5 V e funzionamento della UART a 9600 baud.
+
 ## Riferimenti
+
+- [Zilog PS0178 · caratteristiche DC e tempi del clock](https://www.radiomag.com.de/datasheets/ps0178-19386.pdf)
+- [CTS MXO45 · livelli di uscita](https://www.ctscorp.com/Files/DataSheets/Passives/FCP/Clock-Oscillators/clock-ocillators-MXO45_MXO45HS-datasheet.pdf)
+- [TI SN74AHCT125 · soglie e piedinatura](https://www.ti.com/lit/ds/symlink/sn74ahct125.pdf)
+- [Bollettino Zilog Z84C00](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/6798/Limited_ZAC24-0029_Z80_Z84C00HB.pdf)
+- [NXP SC16C550B · stato della famiglia](https://www.nxp.com/products/interfaces/uarts/5-v-3-3-v-and-2-5-v-uart-with-16-byte-fifos%3ASC16C550B?tab=Package_Quality_Tab)
 
 - [Esempio SanDisk CompactFlash, timing PIO](https://media.digikey.com/pdf/Data%20Sheets/M-Systems%20Inc%20PDFs/SanDisk%20CompactFlash%20Memory.pdf)
 

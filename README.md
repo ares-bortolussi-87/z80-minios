@@ -71,6 +71,16 @@ All’accensione si tenta l’avvio dalla CF. Se la verifica fallisce, compare i
 
 Le tre chiamate ROM usate per la shell iniziale sono `0008h` per tornare alla ROM, `000Bh` per ricevere un byte in A (carry a uno se errore) e `000Eh` per trasmettere il byte in A. Il contratto applicativo del micro OS sarà versionato separatamente.
 
+## Verifica ripetibile dello schema
+
+Con KiCad 10, dalla radice del repository:
+
+```sh
+make check-hardware KICAD_CLI=/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli
+```
+
+Il comando esegue l’ERC, esporta la netlist in `build/board.xml` e la confronta con le piedinature e la decodifica della revisione A. L’ERC e il confronto verificano i collegamenti. I margini elettrici e i tempi si controllano al banco.
+
 ## Fasi successive
 
 Scrittura con verifica di persistenza, formato del volume e interfaccia applicativa. La micro suite potrà usare i servizi del kernel per aprire e salvare documenti, appuntamenti e messaggi.
